@@ -8,7 +8,7 @@
   const DAY = 86_400_000;
   const weekdays = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
   const kinds = ['work', 'deload', 'heavy', 'taper'];
-  const types = ['trainingMax', 'fiveRM', 'oneRM', 'estimatedOneRM', 'hold'];
+  const types = ['trainingMax', 'fiveRM', 'threeRM', 'oneRM', 'estimatedOneRM', 'hold'];
   const sources = ['known', 'journal', 'measurement'];
   const presets = Object.freeze({
     general: { label: 'Общая силовая', description: 'От большего числа повторов к тяжёлым коротким подходам, с разгрузкой.' },
@@ -195,7 +195,277 @@
     return { ...plan, percent };
   }
 
+  // V2 keeps the original program snapshot, session IDs, journal and archive.
+  // Calendar days are integer UTC days, never 24-hour increments in local time.
+  const phases = {adapt:'Адаптационная', light:'Лёгкая', volume:'Объёмная', medium:'Средняя',
+    strength:'Силовая', heavy:'Тяжёлая', test:'Контрольная', deload:'Разгрузка',
+    rest:'Отдых', taper:'Подводка', work:'Рабочая', custom:'Своя'};
+  const arm = [
+    [50,55,3,15,20,3,3,20,25], [60,60,4,12,15,3,3,20,20],
+    [65,65,4,10,12,3,4,15,20], [70,70,4,8,10,3,4,12,15],
+    [75,80,4,6,8,3,3,10,12], [80,85,3,5,6,3,3,6,10],
+    [85,90,3,3,5,2,3,5,8], [40,50,2,12,15]
+  ];
+  function armPlan(i) {
+    const [percent,high,sets,reps,upper,holds,holdsMax,seconds,longest] = arm[i];
+    return {percent,high,sets,reps,upper,...(holds ? {holds,holdsMax,seconds,longest} : {})};
+  }
+  function calendar(config) {
+    const {mode,start,end,competition,weigh,work,off,taper,repeats,tail,rest} = config;
+    const meet = mode === 'meet', single = mode === 'single';
+    if (!['single','repeat','meet'].includes(mode) || !dateOK(start) ||
+        !integer(work,1,52) || !integer(off,0,51) || !integer(taper,0,51) || !integer(repeats,1,52))
+      throw Error('Проверь начало и длительность блоков. Максимум — 52 недели.');
+    if (meet && (!dateOK(competition) || competition <= start ||
+        (weigh && (!dateOK(weigh) || weigh < start || weigh > competition))))
+      throw Error('Проверь дату соревнований и взвешивания.');
+    const length = single ? work : work + off;
+    const last = meet ? addDays(competition,-1) : end || addDays(start, length * (single ? 1 : repeats) * 7 - 1);
+    const count = weekCount(start,last);
+    const available = count - (meet ? taper : 0);
+    if (!count || available < 1) throw Error('Нужна хотя бы одна рабочая неделя. Проверь конец и подводку (до 52 недель).');
+    const full = single ? 1 : Math.floor(available / length);
+    const left = single ? 0 : available % length;
+    if (left && !['short','deload','taper','manual'].includes(tail))
+      throw Error('Остаток — ' + left + ' нед. Выбери, как его распределить.');
+    const weeks = [];
+    function add(kind, block, local, slot, size) {
+      const plan = kind === 'deload' ? armPlan(7) : kind === 'taper' ? {percent:45,high:45,sets:2,reps:3,upper:3}
+        : {percent:60,high:60,sets:3,reps:8,upper:8};
+      weeks.push({kind,block,local,size,slot,plan,overrides:{},rules:{},loads:{}});
+    }
+    const blockSize = single ? count : work;
+    for (let b=1;b<=full;b++) {
+      for (let i=1;i<=blockSize;i++) add('work',b,i,'w'+i,blockSize);
+      if (!single) for (let i=1;i<=off;i++) add(rest?'rest':'deload',b,i,'d'+i,off);
+    }
+    const extra = ['short','manual'].includes(tail);
+    for (let i=1;i<=left;i++) {
+      const kind = !extra ? tail : tail==='manual' ? 'custom' : i<=work ? 'work' : rest?'rest':'deload';
+      add(kind,Math.max(1,full + Number(extra)),i,tail==='short' && i<=work?'w'+i:'x'+i,left);
+    }
+    if (meet) for (let i=1;i<=taper;i++) add('taper',Math.max(1,full+Number(extra && left>0)),i,'t'+i,taper);
+    return {end:last,full,left,weeks};
+  }
+  const fields = {
+    percent:[1,100],high:[1,100],sets:[1,30,1],reps:[1,100,1],upper:[1,100,1],
+    rpe:[1,10],rir:[0,10,1],rest:[10,1800,1],holds:[1,30,1],holdsMax:[1,30,1],
+    seconds:[1,1800,1],longest:[1,1800,1],effort:[1,100],tempo:[1,120],weight:[0,1500]
+  };
+  function validParams(p) {
+    return record(p) && Object.entries(p).every(([k,v])=> k==='notes' ? typeof v==='string' && v.length<=500 :
+      Object.hasOwn(fields,k) && typeof v==='number' && num(v,...fields[k])!==null) &&
+      [['percent','high'],['reps','upper'],['holds','holdsMax'],['seconds','longest']].every(([a,b])=>
+        p[a]===undefined || p[b]===undefined || p[a]<=p[b]);
+  }
+  function validWeek(w) {
+    return record(w) && Object.hasOwn(phases,w.kind) && text(w.slot,20) &&
+      [w.block,w.local,w.size].every(n=>integer(n,1,52)) && (!w.name || text(w.name,100)) &&
+      validParams(w.plan) && ['sets','percent','reps'].every(k=>w.plan[k]!=null) && validParams(w.overrides) && record(w.rules) &&
+      Object.values(w.rules).every(validParams) && record(w.loads) && !Object.keys(w.loads).length;
+  }
+  function applyWeek(weeks,index,change,scope='week',from=0) {
+    const source=weeks[index];
+    return weeks.map((w,i)=>{
+      const matches=scope==='block' ? w.block===source.block :
+        scope==='future' ? i>=index && w.slot===source.slot : i===index;
+      return i>=from && matches ? {...w,...structuredClone(change)} : w;
+    });
+  }
+  function rounded(base,pct,step,rule) {
+    const raw=calculate(base,pct,step)?.raw;
+    if (raw===undefined || !['down','up','nearest'].includes(rule)) return null;
+    const n=raw/step;
+    const weight=tidy(step*(rule==='down'?Math.floor(n+1e-9):rule==='up'?Math.ceil(n-1e-9):Math.round(n+1e-9)));
+    return {raw,weight:range(weight,0.001,limits.weight)?weight:null};
+  }
+  function parameters(c,w,row) {
+    const values={}, origins={};
+    const layers=[
+      ['Шаблон',w.plan],['Блок',c.blocks[w.block]],['Неделя',w.overrides],
+      ['Программа',c.programLoads[row.programKey]],['Программа на неделе',w.rules[row.programKey]],
+      ['Упражнение',row.spec.params],['Упражнение на неделе',w.rules[row.key]]
+    ];
+    for (const [source,params] of layers) {
+      if (!params) continue;
+      for (const [lo,hi] of [['percent','high'],['reps','upper'],['holds','holdsMax'],['seconds','longest']]) {
+        if (params[lo]!=null && params[hi]==null) {values[hi]=params[lo]; origins[hi]=source;}
+      }
+      for (const [key,value] of Object.entries(params)) {values[key]=value;origins[key]=source;}
+    }
+    if (!validParams(values)) throw Error('Проверь диапазон нагрузки для «'+row.name+'».');
+    return {values,origins};
+  }
+  const sensitive = name => /бок|кист|пальц|пальч|луч|пронат|супинат/i.test(name);
+  function loadV2(c,index,row) {
+    const w=c.weeks[index], s=row.spec;
+    const {values:p,origins}=parameters(c,w,row);
+    const timed=s.motion==='hold' || (['band','body'].includes(s.motion) && s.timed);
+    const basis=s.history.filter(b=>b.side===s.side && b.block<=w.block &&
+      (s.motion==='hold'?b.type==='hold':s.motion==='dynamic' && b.type!=='hold'))
+      .sort((a,b)=>a.block-b.block).at(-1);
+    const result={motion:s.motion,side:s.side,sets:timed?p.holds??row.original.sets??3:p.sets,
+      ...(timed?{unit:'seconds',seconds:p.seconds??basis?.seconds??row.original.seconds??null,
+        longest:p.longest,holdsMax:p.holdsMax,effort:p.effort}:{reps:p.reps,upper:p.upper}),
+      ...(s.motion==='eccentric'?{tempo:p.tempo}:{}), rest:p.rest??row.rest,notes:p.notes,
+      rpe:p.rpe,rir:p.rir,origins,weight:p.weight??s.manual??null,percent:null,raw:null,basis:null};
+    if (['band','body'].includes(s.motion) && result.weight===null) result.weight=0;
+    const pct=s.motion==='hold'?p.effort:s.motion==='dynamic'?p.percent:null;
+    const high=s.motion==='hold'?pct:p.high??pct;
+    if (!basis || !pct || s.pick==='manual' || p.weight!=null || s.motion==='hold' && result.seconds!==basis.seconds) return result;
+    result.range=[tidy(basis.value*pct/100),tidy(basis.value*high/100)];
+    result.percent=s.pick==='low'?pct:s.pick==='high'?high:tidy((pct+high)/2);
+    const calc=rounded(basis.value,result.percent,s.step,s.round);
+    return {...result,step:s.step,round:s.round,basis,raw:calc?.raw??null,weight:calc?.weight??null};
+  }
+  function v2DayKeys(day,index) {
+    const programKey='p:'+encodeURIComponent(day.programId);
+    return {programKey,key:programKey+'/'+index};
+  }
+  function buildCycle(programs,draft) {
+    const {cfg,weeks}=draft;
+    const cycle=createCycle(programs,cfg.start,draft.id,draft.end);
+    if (weeks.length!==cycle.weeks.length || !text(cfg.name)) throw Error('Проверь название и количество недель.');
+    const counters=new Map();
+    for (const day of cycle.days) {
+      const pos=counters.get(day.programId)||0;
+      counters.set(day.programId,pos+1);
+      const {key,programKey}=v2DayKeys(day,pos);
+      day.key=key;
+      day.weekday=draft.days[key]??(day.weekday<0?pos%7:day.weekday);
+      day.rows.forEach((row,i)=>{
+        row.programKey=programKey;
+        row.key=key+'/'+i+'/'+encodeURIComponent(row.exerciseId||row.name);
+        row.separate=true;
+        const spec=draft.profiles[row.key] || {motion:row.unit?'hold':'dynamic',side:'both',
+          step:sensitive(row.name) ? .25 : 2.5,round:sensitive(row.name)?'down':'nearest',pick:'low',
+          history:[],params:{},timed:false};
+        row.spec=structuredClone(spec);
+      });
+    }
+    // Repeat a program day without creating a second program in the diary.
+    let serial=cycle.days.reduce((n,d)=>n+d.rows.length,0);
+    for (const [sourceKey,slots] of Object.entries(draft.extraDays||{})) {
+      const source=cycle.days.find(d=>d.key===sourceKey);
+      if (!source) continue;
+      for (const slot of slots) {
+        const day=structuredClone(source);
+        day.key=sourceKey+'@'+slot.id;
+        day.id='d'+cycle.days.length;
+        day.weekday=draft.days[day.key]??slot.weekday;
+        day.copyOf=sourceKey;
+        for (const row of day.rows) {
+          row.id='e'+serial++;
+          row.key=day.key+row.key.slice(sourceKey.length);
+          if (draft.profiles[row.key]) row.spec=structuredClone(draft.profiles[row.key]);
+        }
+        cycle.days.push(day);
+      }
+    }
+    return Object.assign(cycle,{version:2,status:'active',name:cfg.name,config:structuredClone(cfg),
+      competition:cfg.mode==='meet'?cfg.competition:'',weeks:structuredClone(weeks),
+      blocks:structuredClone(draft.blocks),programLoads:structuredClone(draft.programLoads),
+      schedule:structuredClone(draft.schedule||{}),locks:{},cutoff:''});
+  }
+  function validControl(b) {
+    return validBasis(b) && ['left','right','both'].includes(b.side) && integer(b.block,1,52) &&
+      ['gear','technique'].every(k=>b[k]===undefined || typeof b[k]==='string' && b[k].length<=300);
+  }
+  function validSpec(s) {
+    return record(s) && ['dynamic','hold','eccentric','body','band'].includes(s.motion) &&
+      ['left','right','both'].includes(s.side) && ['low','mid','high','manual'].includes(s.pick) &&
+      ['up','down','nearest'].includes(s.round) && range(s.step,.01,100) && typeof s.timed==='boolean' &&
+      (s.manual==null || range(s.manual,.001,1500)) && validParams(s.params) &&
+      Array.isArray(s.history) && s.history.every(validControl);
+  }
+  function validBuilder(c) {
+    try {
+      if (!record(c.config) || c.start!==c.config.start || !['fixed','results','measure','manual'].includes(c.config.progression) ||
+          c.competition!==(c.config.mode==='meet'?c.config.competition:'') || c.competition && c.end>=c.competition ||
+          !c.weeks.every(validWeek) || !record(c.locks) || !(c.cutoff==='' || dateOK(c.cutoff)) ||
+          ![c.blocks,c.programLoads].every(map=>record(map)&&Object.values(map).every(validParams))) return false;
+      if (calendar(c.config).end!==c.end || !Array.isArray(c.programs) || !text(c.config.name) ||
+          c.config.name!==c.name || typeof c.config.rest!=='boolean') return false;
+      const keys=new Set();
+      for (const d of c.days) {
+        if (!text(d.key,1500) || keys.has(d.key) || !integer(d.weekday,0,6) || (d.copyOf!=null && (!text(d.copyOf,1500) || !c.days.some(src=>!src.copyOf && src.key===d.copyOf && d.key.startsWith(src.key+'@'))))) return false;
+        keys.add(d.key);
+        for (const r of d.rows) {
+          if (!text(r.key,3000) || !text(r.programKey,1500) || keys.has(r.key) || !validSpec(r.spec)) return false;
+          keys.add(r.key);
+          for (const w of c.weeks) parameters(c,w,r);
+        }
+      }
+      return Object.entries(c.locks).every(([k,v])=>validSnapshot(v) && v.version===2 && v.cycleId===c.id &&
+        v.week<c.weeks.length && v.date<=c.end && v.date>=c.start && k===sessionKey(v.week,v.dayId));
+    } catch { return false; }
+  }
+  function freezePast(original,next,workouts,active,now) {
+    if (original.start!==next.start || !dateOK(now)) throw Error('Для смены старта создай копию цикла.');
+    next.cutoff=now;
+    const before=sessions(original,workouts,active);
+    // Keep a stable day ID across reordering/replacement. A different program never inherits a result.
+    let serial=Math.max(...original.days.map(d=>+d.id.slice(1)),...Object.values(original.locks).map(v=>+v.dayId.slice(1)))+1;
+    for (const d of next.days) d.id=original.days.find(old=>old.key===d.key)?.id??'d'+serial++;
+    next.schedule={};
+    for (const item of before) {
+      const currentDay=next.days.some(d=>d.id===item.day.id);
+      if (item.date < now || item.snapshot) {
+        if (item.week>=next.weeks.length || item.date>next.end) throw Error('Сокращение затронет прошедшую или начатую тренировку.');
+        next.locks[item.key]=item.snapshot ? structuredClone(item.snapshot) : snapshot(original,item);
+      }
+      if (original.schedule[item.key] && currentDay && item.week<next.weeks.length &&
+          !(original.schedule[item.key].date>next.end)) next.schedule[item.key]=original.schedule[item.key];
+      if (item.state==='skipped' && next.locks[item.key]) next.locks[item.key].skipped=true;
+    }
+    return next;
+  }
+  function validPlanRow(row) {
+    if (!['dynamic','hold','body','band','eccentric'].includes(row.motion) ||
+        !['left','right','both'].includes(row.side) || !text(row.key,3000) ||
+        (row.motion==='hold' && row.unit!=='seconds') ||
+        (['dynamic','eccentric'].includes(row.motion) && row.unit==='seconds') ||
+        (row.notes!=null && (typeof row.notes!=='string' || row.notes.length>500))) return false;
+    for (const k of ['upper','longest','holdsMax','tempo','effort','rest','rpe','rir']) {
+      if (row[k]!=null && !validParams({[k]:row[k]})) return false;
+    }
+    if (!validParams(Object.fromEntries(['sets','reps','upper','seconds','longest'].filter(k=>row[k]!=null).map(k=>[k,row[k]])))) return false;
+    if (row.range!==undefined && (!Array.isArray(row.range) || row.range.length!==2 || !row.range.every(n=>range(n,0,1500)) || row.range[1]<row.range[0])) return false;
+    if (row.basis===null) return row.percent===null && row.raw===null && row.basisKey===null;
+    if (!validControl(row.basis) || row.basis.side!==row.side || !['hold','dynamic'].includes(row.motion) ||
+        (row.basis.type==='hold')!==(row.motion==='hold') || row.motion==='hold' && row.seconds!==row.basis.seconds ||
+        row.basisKey!==row.rowId) return false;
+    const calc=rounded(row.basis.value,row.percent,row.step,row.round);
+    return !!calc && row.weight===calc.weight && row.raw===calc.raw;
+  }
+  function feedback(cycle,workouts,row,block) {
+    const logs=workouts.filter(w=>w.trainingCycle?.cycleId===cycle.id &&
+      w.trainingCycle.block===block &&
+      !['rest','taper','deload'].includes(w.trainingCycle.kind))
+      .map(w=>({w,p:w.trainingCycle.rows.find(r=>r.key===row.key && r.motion==='dynamic' && r.side===row.spec.side)}))
+      .filter(x=>x.p).sort((a,b)=>b.w.date.localeCompare(a.w.date)).slice(0,2);
+    if (row.spec.motion!=='dynamic' || !logs.length) return null;
+    if (logs.some(({w})=>['pain','poor'].includes(w.recovery)))
+      return {message:'Боль или плохое восстановление. Не повышай нагрузку. Можно снизить вес или повторить неделю.'};
+    const scores=logs.map(({w,p})=>{
+      const sets=w.sets.filter(s=>s.cycleRowId===p.rowId && matches(s,p) && s.type!=='warmup' && s.done!==false);
+      if (!p.weight || !p.basis || sets.length<p.sets ||
+          sets.some(s=>s.weight<p.weight || s.reps<p.reps || s.rir===0 || s.rpe>=10)) return -1;
+      return Number(sets.every(s=>(s.rir??(s.rpe!=null?10-s.rpe:2))>=2 &&
+        (s.reps>=(p.upper??p.reps)+1 || s.weight>p.weight)));
+    });
+    if (scores.includes(-1)) return {message:'Оставь текущую нагрузку, снизь её или повтори неделю. План выполнен не полностью или без запаса.'};
+    if (logs.length<2 || logs[0].w.date.slice(0,10)===logs[1].w.date.slice(0,10) ||
+        !scores.every(Boolean) || logs.some(({w})=>w.recovery!=='good') ||
+        logs[0].p.basis.value!==logs[1].p.basis.value) return {message:'Сохрани текущий план. Для роста нужны два уверенных занятия в разные дни и отметки восстановления.'};
+    const before=logs[0].p.basis.value;
+    const value=tidy(before+Math.min(row.spec.step,before*.025));
+    if (value>limits.weight || logs[0].p.basis.type!=='trainingMax') return {message:'План перевыполнен дважды. Можно провести новый контрольный замер.'};
+    return {value,before,message:'Два занятия выше цели с запасом. На следующий блок можно повысить тренировочный максимум на один шаг, до 2,5%.'};
+  }
+
   function plannedLoad(cycle, index, row) {
+    if (cycle.version===2) return loadV2(cycle,index,row);
     const savedBase = row.selected ? cycle.bases[basisKey(row)] : null;
     const seconds = durationKey(row) === 'seconds';
     const base = savedBase && (savedBase.type === 'hold') === seconds ? savedBase : null;
@@ -256,6 +526,7 @@
         if (!matches(set, row) || (snapshot?.cycleId === cycleId && original && original.basisKey !== key)) continue;
         const weight = num(set.weight, 0.001, limits.weight);
         const countKey = durationKey(row);
+        if (set.motion && !['dynamic','hold'].includes(set.motion)) continue;
         if (durationKey(set) !== countKey) continue;
         const count = num(set[countKey], 1, countKey === 'seconds' ? limits.seconds : 15, true);
         if (weight !== null && count !== null) pool.push({ date, weight, [countKey]: count, name: set.exercise });
@@ -270,6 +541,7 @@
     const remaining = dayNumber(endDate(cycle)) - dayNumber(cycle.start) - week * 7 + 1;
     const from = ((dayNumber(cycle.start) + 3) % 7 + 7) % 7; // Thursday, January 1, 1970.
     const days = cycle.days.map((day, index) => ({ day, offset: day.weekday < 0 ? Math.min(index, 6) : (day.weekday - from + 7) % 7 }));
+    if (cycle.version===2) return cycle.weeks[week].kind==='rest' ? [] : days.filter(d=>d.offset<remaining);
     if (remaining >= 7) return days;
     const available = days.filter(item => item.offset < remaining);
     // A short final week still schedules one day per selected program.
@@ -289,12 +561,12 @@
     }
     const live = active?.trainingCycle;
     const activeKey = live?.cycleId === cycle.id ? sessionKey(live.week, live.dayId) : null;
-    return cycle.weeks.flatMap((_, week) => {
+    const planned=cycle.weeks.flatMap((_, week) => {
       const scheduled = scheduledDays(cycle, week);
       for (const day of cycle.days) {
         const key = sessionKey(week, day.id);
         if (scheduled.some(item => item.day === day)) continue;
-        if (completed.has(key) || activeKey === key || cycle.schedule[key]?.date) scheduled.push({ day, offset: 0 });
+        if (cycle.version!==2 && (completed.has(key) || activeKey === key || cycle.schedule[key]?.date)) scheduled.push({ day, offset: 0 });
       }
       return scheduled.map(({ day, offset }) => {
         const key = sessionKey(week, day.id);
@@ -307,10 +579,18 @@
           snapshot, workout,
         };
       });
-    }).sort((a, b) => a.date.localeCompare(b.date) || a.week - b.week);
+    }).filter(s=>cycle.version!==2 || (!cycle.locks[s.key] && s.date>=cycle.cutoff));
+    if (cycle.version===2) for (const [key,pin] of Object.entries(cycle.locks)) {
+      const workout=completed.get(key);
+      const snap=workout?.trainingCycle || (activeKey===key ? live : pin);
+      planned.push({key,week:snap.week,date:snap.date,day:{id:snap.dayId,name:snap.dayName,programId:snap.programId,rows:snap.rows},
+        state:workout?'done':activeKey===key?'started':pin.skipped?'skipped':'pending',snapshot:snap,workout,locked:true});
+    }
+    return planned.sort((a,b)=>a.date.localeCompare(b.date) || a.week-b.week);
   }
 
   function readiness(cycle, pending = sessions(cycle)) {
+    if (cycle.version===2) return []; // Missing weights remain blank until recorded in the workout.
     const missing = new Set();
     for (const session of pending) {
       if (session.state !== 'pending') continue;
@@ -323,14 +603,15 @@
 
   function snapshot(cycle, session) {
     return {
-      version: 1, cycleId: cycle.id, programId: session.day.programId || cycle.programId, name: cycle.name,
+      version: cycle.version, ...(cycle.version===2?{block:cycle.weeks[session.week].block,kind:weekKind(cycle,session.week)}:{}), cycleId: cycle.id, programId: session.day.programId || cycle.programId, name: cycle.name,
       week: session.week, dayId: session.day.id, dayName: session.day.name, date: session.date,
       rows: session.day.rows.map(row => {
         const load = plannedLoad(cycle, session.week, row);
         return {
           rowId: row.id, name: row.name, ...(row.exerciseId ? { exerciseId: row.exerciseId } : {}),
-          basisKey: row.selected ? basisKey(row) : null,
-          ...load, ...(load.basis ? { basis: { ...load.basis }, step: cycle.step } : {}),
+          ...(cycle.version===2?{key:row.key}:{}),
+          basisKey: cycle.version===2 ? (load.basis?row.id:null) : row.selected ? basisKey(row) : null,
+          ...load, ...(load.basis ? { basis: { ...load.basis }, step: load.step??cycle.step } : {}),
         };
       }),
     };
@@ -414,9 +695,9 @@
   }
 
   function validCycle(cycle) {
-    if (!record(cycle) || cycle.version !== 1 || !text(cycle.id) || !text(cycle.programId) || !text(cycle.name) ||
+    if (!record(cycle) || ![1,2].includes(cycle.version) || !text(cycle.id) || !text(cycle.programId) || !text(cycle.name) ||
       !dateOK(cycle.start) || !(cycle.competition === '' || dateOK(cycle.competition) && cycle.competition >= cycle.start) ||
-      !['draft', 'active'].includes(cycle.status) || !integer(cycle.stage, 0, 2) ||
+      !(cycle.version===2 ? ['active','paused','finished'].includes(cycle.status) : ['draft','active'].includes(cycle.status)) || !integer(cycle.stage, 0, 2) ||
       !['fixed', 'flexible'].includes(cycle.mode) || !range(cycle.step, 0.01, limits.step) ||
       !integer(cycle.targetRir, 0, 10) || !integer(cycle.extraReps, 1, 10) || !range(cycle.increase, 0.5, 10) ||
       !Array.isArray(cycle.days) || !integer(cycle.days.length, 1, limits.days) ||
@@ -446,7 +727,8 @@
     }
     if (rows.size > limits.rows) return false;
     if (!Object.entries(cycle.bases).every(([key, base]) => (rows.has(key) || groups.has(key)) && validBasis(base))) return false;
-    if (!cycle.weeks.every(week => record(week) && (week.kind === null || kinds.includes(week.kind)) &&
+    if (cycle.version===2 && !validBuilder(cycle)) return false;
+    if (cycle.version===1 && !cycle.weeks.every(week => record(week) && (week.kind === null || kinds.includes(week.kind)) &&
       record(week.loads) && Object.entries(week.loads).every(([key, update]) => rows.has(key) && record(update) &&
         Object.entries(update).every(([field, value]) => {
           if (field === 'sets') return integer(value, 1, limits.sets);
@@ -464,7 +746,7 @@
   }
 
   function validSnapshot(value) {
-    if (!record(value) || value.version !== 1 || !text(value.cycleId) || !text(value.programId) ||
+    if (!record(value) || ![1,2].includes(value.version) || !text(value.cycleId) || !text(value.programId) ||
         !text(value.name) || !integer(value.week, 0, limits.weeks - 1) || !/^d\d+$/.test(value.dayId) ||
         !text(value.dayName) || !dateOK(value.date) || !Array.isArray(value.rows) ||
         !integer(value.rows.length, 1, limits.rows)) return false;
@@ -473,6 +755,7 @@
       if (!validLoad(row) || !/^e\d+$/.test(row.rowId) || ids.has(row.rowId) || !text(row.name) ||
           (row.exerciseId !== undefined && !text(row.exerciseId))) return false;
       ids.add(row.rowId);
+      if (value.version===2) return integer(value.block,1,52) && Object.hasOwn(phases,value.kind) && validPlanRow(row);
       if (row.basis === null) return row.basisKey === null && row.percent === null && row.raw === null;
       if (!/^[be]\d+$/.test(row.basisKey) || !validBasis(row.basis) ||
           (row.basis.type === 'hold') !== (row.unit === 'seconds')) return false;
@@ -482,6 +765,10 @@
   }
 
   function validateArchive(data) {
+    const saved=data.cycleTemplates===undefined?[]:data.cycleTemplates;
+    if (!Array.isArray(saved) || new Set(saved.map(t=>t?.id)).size!==saved.length ||
+        !saved.every(t=>text(t?.id)&&text(t.name)&&Array.isArray(t.weeks)&&integer(t.weeks.length,1,52)&&t.weeks.every(validWeek)))
+      throw Error('Некорректный шаблон нагрузки');
     const cycles = data.trainingCycles === undefined ? [] : data.trainingCycles;
     if (!Array.isArray(cycles) || !cycles.every(validCycle) || new Set(cycles.map(cycle => cycle.id)).size !== cycles.length) {
       throw Error('Некорректный план тренировочного цикла');
@@ -502,5 +789,6 @@
   return Object.freeze({ limits, weekdays, kinds, types, presets, dayNumber, dateOK, addDays, num, tidy, createCycle, weekCount, endDate,
     durationKey, includesProgram, holdBasis, sessionKey,
     basisKey, weekKind, calculate, plannedLoad, basisFromSet, trainingMaxFrom, journalSets, sessions, readiness, snapshot, progress,
-    validBasis, validCycle, validateArchive });
+    validBasis, validCycle, validateArchive, phases, armPlan, calendar, validWeek, fields, validParams, applyWeek,
+    rounded, parameters, sensitive, buildCycle, freezePast, validSpec, feedback, validSnapshot });
 });

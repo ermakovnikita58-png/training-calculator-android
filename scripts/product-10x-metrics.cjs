@@ -64,6 +64,7 @@ async function trial(browser, scenario) {
     if (scenario.key === 'cycle') {
       const initial = await page.evaluate(() => state.trainingCycles?.length || 0);
       await click(page.locator('#plan [data-fc="new"]'));
+      if (await page.locator('#forge-cycle [data-cb=classic]').count()) await click(page.locator('#forge-cycle [data-cb=classic]'));
       await click(page.locator('#forge-cycle [name="program"]').first());
       await click(page.locator('#forge-cycle [data-fc="create"]'));
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forge_v2')).trainingCycles.length), initial + 1);

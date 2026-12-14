@@ -18,6 +18,8 @@
     return Number.isFinite(result) ? result : NaN;
   };
   const exerciseMatches = (exercise, set) => unitOf(exercise) === unitOf(set) &&
+    (exercise.motion || (unitOf(exercise)==='seconds'?'hold':'dynamic')) === (set.motion || (unitOf(set)==='seconds'?'hold':'dynamic')) &&
+    (exercise.side || 'both') === (set.side || 'both') &&
     (exercise.exerciseId && set.exerciseId
       ? exercise.exerciseId === set.exerciseId
       : normalized(exercise.name) === normalized(set.exercise ?? set.name));
