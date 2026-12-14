@@ -4,6 +4,7 @@ const {pathToFileURL}=require('url'),path=require('path');
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.FORGE_CHROMIUM?{executablePath:process.env.FORGE_CHROMIUM}:{})});
  try {
+ if(process.env.FORGE_ONLY_BUILDER) return await checkBuilder(browser);
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(pathToFileURL(path.resolve(__dirname,'../app/src/main/assets/index.html')).href);
@@ -42,6 +43,7 @@ const {pathToFileURL}=require('url'),path=require('path');
    throw error;
  }
  assert.deepEqual(cycleErrors,[]);
+ await checkBuilder(browser);
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
 
@@ -81,6 +83,7 @@ async function checkCycle(page) {
  const fc=page.locator('#forge-cycle');
  const action=(name,root=fc)=>root.locator('[data-fc="'+name+'"]');
  await action('new',page.locator('#plan')).click();
+ await fc.locator('[data-cb=classic]').click();
  const [start,end]=await page.evaluate(()=>{
   const monday=ForgeCycleModel.addDays(today(),(8-new Date().getDay())%7);
   return [monday,ForgeCycleModel.addDays(monday,50)];
@@ -196,6 +199,7 @@ async function checkFlexibleCycle(page) {
  const fc=page.locator('#forge-cycle');
  const action=name=>fc.locator('[data-fc="'+name+'"]');
  await page.locator('#plan [data-fc="new"]').click();
+ await fc.locator('[data-cb=classic]').click();
  await fc.locator('[name="program"][value="flex"]').check();
  await action('create').click();
  await fc.locator('[data-select]').check();
@@ -247,4 +251,107 @@ async function checkFlexibleCycle(page) {
   await page.evaluate(()=>showPage('plan'));
   await page.locator('#plan [data-fc="open-id"]').click();
  }
+}
+
+async function checkBuilder(browser) {
+  for (const width of [320,360,390,412]) {
+    const page=await browser.newPage({viewport:{width,height:844},offline:true});
+    page.setDefaultTimeout(12000);
+    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    const errors=[];
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    page.on('dialog',d=>d.accept(d.type()==='prompt'?(d.message().includes('блок')?'1':'Мой шаблон'):undefined));
+    const box=page.locator('#forge-cycle'), act=k=>box.locator(`[data-cb="${k}"]`).first().click();
+    const input=k=>box.locator(`[name="${k}"]`).first();
+    const shot=async label=>{
+      if(width===390 && process.env.FORGE_BUILDER_SHOTS)
+        await page.screenshot({path:path.join(process.env.FORGE_BUILDER_SHOTS,label+'.png')});
+      assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1),label+' overflow @'+width);
+    };
+    try {
+      await page.goto(pathToFileURL(path.resolve(__dirname,'../app/src/main/assets/index.html')).href);
+      await page.evaluate(()=>{
+        closeModal();state.trainingCycles=[];state.active=null;
+        state.programs=['Луч','Кисть'].map((name,i)=>({id:'prog'+i,name,days:[{name,day:i?'ЧТ':'ПН',exercises:[name]}]}));
+        state.foods=[{date:today(),name:'Тест',cal:75}];save();showPage('plan');
+      });
+      await page.locator('#plan [data-fc="new"]').click();
+      if(width===390) {
+        await act('forward');
+        await act('arm');await act('copy-block');await act('deload');
+        assert.equal(await box.locator('.cb-week').count(),25);
+        await act('forward');await input('program-v2').check();
+        await act('extra-day');await act('forward');await act('launch');
+        assert.deepEqual(await page.evaluate(()=>[state.trainingCycles[0].weeks.length,ForgeCycleModel.sessions(state.trainingCycles[0]).length]),[25,50]);
+        await box.locator('[data-fc=close]').first().click();
+        await page.locator('#plan [data-fc="new"]').click();
+      }
+      await input('name').fill('Подготовка к апрелю');
+      await input('mode').selectOption('meet');
+      await input('start').fill('2026-12-14');
+      await input('competition').fill('2027-04-17');
+      await shot('calendar');
+      await act('forward');
+      await act('arm');await act('holds');
+      assert.equal(await box.locator('.cb-week').count(),18);
+      await shot('weeks');
+      await act('week');await input('rest').fill('85');
+      await input('scope').selectOption('future');
+      await act('apply-week');await act('save-template');
+      await act('forward');
+      await input('program-v2').check();
+      await box.locator('[name=program-v2]').nth(1).check();
+      await act('extra-day');
+      assert.equal(await box.locator('[name=weekday]').count(),3);
+      assert.equal(await page.evaluate(()=>state.programs.length),2);
+      await act('remove-day');
+      await shot('programs');
+      await act('profile');
+      await input('kg').fill('40');await act('measure');
+      await act('save-profile');
+      await page.reload();
+      assert.equal(await box.locator('.cb-row').count(),2);
+      await page.evaluate(()=>f6HandleAndroidBack());
+      await box.locator('.cb-week').first().waitFor();
+      await act('forward');await act('forward');await shot('preview');
+      await act('launch');await shot('active');
+      const check=await page.evaluate(()=>{
+        const c=state.trainingCycles[0],M=ForgeCycleModel;
+        const sessions=M.sessions(c);
+        return [c.version,c.weeks.length,sessions.length,sessions.at(-1).date,
+          M.plannedLoad(c,8,c.days[0].rows[0]).rest,state.cycleTemplates[0].name];
+      });
+      assert.deepEqual(check,[2,18,36,'2027-04-15',85,'Мой шаблон']);
+      await box.locator('[data-cb=jump]').nth(10).click();
+      assert.match(await box.innerText(),/Блок 2 из 2.*3 из 7.*11 из 18/);
+      await act('pause');await act('pause');
+      await box.locator('[data-fc=nearest]').click();
+      assert.equal(await page.evaluate(()=>state.active.exercises[0].sets[0].weight),20);
+      await page.evaluate(()=>{n8LogSet(0,0);n8FinishWorkout();});
+      await input('recovery').selectOption('good');
+      await box.locator('[data-fc=back]').first().click();
+      await page.evaluate(()=>showPage('plan'));
+      await page.locator('#plan [data-fc=open-id]').first().click();
+      await act('stats');await shot('stats');
+      await box.locator('[data-fc=back]').first().click();
+      await act('plan');await act('forward');await act('forward');await act('launch');
+      assert.ok(await page.evaluate(()=>{
+        const data=JSON.parse(localStorage.getItem('forge_v2'));
+        ForgeCycleModel.validateArchive(data);
+        data.trainingCycles[0].weeks[0].plan.percent=-1;
+        try {ForgeCycleModel.validateArchive(data);return false;}catch{}
+        return state.foods[0].cal===75 && state.trainingCycles[0].locks['0:d0'].rows[0].weight===20 &&
+          state.workouts[0].sets[0].weight===20 && state.workouts[0].recovery==='good';
+      }));
+      await box.locator('[data-fc=close]').first().click();
+      const backup=await page.evaluate(()=>JSON.parse(localStorage.getItem('forge_v2')));
+      await page.locator('#importFile').setInputFiles({name:'cycle-v2.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+      await page.locator('#toast').filter({hasText:'Резервная копия восстановлена'}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>state.trainingCycles),backup.trainingCycles);
+      assert.deepEqual(errors,[]);
+      console.log('PASS offline builder, Back, recovery, journal, JSON ·',width);
+    } catch (e) {
+      console.error((await box.innerText()).slice(0,500));throw e;
+    } finally {await page.close();}
+  }
 }

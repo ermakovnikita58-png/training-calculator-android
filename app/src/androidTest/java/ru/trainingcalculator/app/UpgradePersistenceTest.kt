@@ -159,6 +159,7 @@ class UpgradePersistenceTest {
             click(scenario, "#plan [data-fc=template][data-index='0']")
             click(scenario, "#forge-cycle [data-fc=template-save]")
             click(scenario, "#n8-program [data-fc=open]")
+            click(scenario, "#forge-cycle [data-cb=classic]")
             click(scenario, "#forge-cycle [name=program][value='upgrade-program']")
             click(scenario, "#forge-cycle [data-fc=create]")
             val hold = "document.querySelector('.fc-choice').parentElement"

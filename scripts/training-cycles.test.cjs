@@ -230,3 +230,140 @@ test('holds use seconds, share only compatible bases and preserve unassigned fie
   ] }], hold, hold.group, cycle.id);
   assert.deepEqual(pool.map(item => item.seconds), [20]);
 });
+
+function buildV2(options={}) {
+  const cfg={mode:'meet',start:'2026-12-14',competition:'2027-04-17',work:7,off:1,taper:2,repeats:2,
+    name:'Апрель',progression:'results',rest:false,...options};
+  const draft={cfg,...M.calendar(cfg),id:'cycle-v2',profiles:{},days:{},blocks:{},programLoads:{}};
+  const programs=[{id:'one',name:'Луч',days:[{day:'ПН',name:'Луч',exercises:['Подъём на луч']}]},
+    {id:'two',name:'Бок',days:[{day:'ЧТ',name:'Бок',exercises:[{name:'Статика',unit:'seconds'}]}]}];
+  return M.buildCycle(programs,draft);
+}
+const known=(value=40,side='both',type='oneRM')=>({type,value,date:'2026-12-01',source:'known',side,block:1});
+
+test('Competition 14 Dec to 17 Apr, two 7+1 blocks then two calendar taper weeks',()=>{
+  const c=buildV2();
+  assert.ok(M.validCycle(c));
+  assert.deepEqual(c.weeks.map(w=>w.kind),[...Array(7).fill('work'),'deload',...Array(7).fill('work'),'deload','taper','taper']);
+  assert.deepEqual([c.weeks[10].block,c.weeks[10].local,c.weeks[10].size],[2,3,7]);
+  const ss=M.sessions(c);
+  assert.deepEqual([c.end,ss.length,ss.at(-1).date],['2027-04-16',36,'2027-04-15']);
+  c.days[1].weekday=5;
+  assert.equal(M.sessions(c).length,35);
+  assert.equal(M.sessions(c).some(s=>s.date===c.competition),false);
+});
+test('Single, 7+1, 6+2 with zero sessions during rest and partial dates',()=>{
+  assert.equal(buildV2({mode:'single',work:6}).weeks.length,6);
+  assert.equal(buildV2({mode:'repeat'}).weeks.length,16);
+  assert.equal(M.sessions(buildV2({mode:'repeat',work:6,off:2,rest:true})).length,24);
+  assert.equal(M.sessions(buildV2({mode:'single',end:'2026-12-15'})).length,1);
+});
+test('Non-divisible period needs a decision and never cuts the taper',()=>{
+  assert.throws(()=>buildV2({competition:'2027-04-24'}),/Остаток/);
+  for (const tail of ['short','manual','deload','taper']) {
+    const c=buildV2({competition:'2027-04-24',tail});
+    assert.equal(c.weeks.length,19);
+    assert.deepEqual(c.weeks.slice(-2).map(w=>w.kind),['taper','taper']);
+    assert.equal(c.weeks[16].kind,({short:'work',manual:'custom'})[tail]||tail);
+  }
+  for(const bad of [{start:'2026-02-29'},{competition:'2026-12-15'},{work:0},{repeats:-2},{weigh:'2027-04-18'},{taper:18}])
+    assert.throws(()=>buildV2(bad));
+});
+test('Arm and static prescriptions, individual rounding and no silent zero',()=>{
+  assert.deepEqual(Array.from({length:8},(_,i)=>M.armPlan(i).percent),[50,60,65,70,75,80,85,40]);
+  assert.deepEqual(Array.from({length:7},(_,i)=>M.armPlan(i).longest),[25,20,20,15,12,10,8]);
+  for(const n of [50,60,75,85]) assert.equal(M.rounded(40,n,.25,'down').weight,40*n/100);
+  assert.deepEqual(['down','nearest','up'].map(r=>M.rounded(41,54,1.25,r).weight),[21.25,22.5,22.5]);
+  assert.equal(M.rounded(1,10,5,'down').weight,null);
+  assert.equal(M.rounded(-1,15,.5,'up'),null);
+  const c=buildV2(),r=c.days[0].rows[0];
+  assert.equal(M.plannedLoad(c,0,r).weight,null);
+  r.spec.history=[known(40,'left'),known(30,'right')];
+  c.weeks[0].plan=M.armPlan(0);
+  r.spec.side='left';r.spec.pick='mid';
+  assert.equal(M.plannedLoad(c,0,r).weight,21);
+  r.spec.side='right';r.spec.pick='high';
+  assert.equal(M.plannedLoad(c,0,r).weight,16.5);
+  r.spec.pick='manual';r.spec.manual=13.25;
+  assert.equal(M.plannedLoad(c,0,r).weight,13.25);
+});
+test('Layer precedence, weekly reset and future repeats are isolated',()=>{
+  const c=buildV2(),r=c.days[0].rows[0];
+  r.spec.history=[known()];
+  c.blocks[1]={percent:65};c.weeks[0].overrides={percent:70};
+  c.programLoads[r.programKey]={percent:75};
+  r.spec.params={percent:80};
+  c.weeks[0].rules[r.key]={percent:85};
+  assert.equal(M.plannedLoad(c,0,r).weight,34);
+  delete c.weeks[0].rules[r.key];assert.equal(M.plannedLoad(c,0,r).weight,32);
+  c.weeks=M.applyWeek(c.weeks,8,{overrides:{percent:42}},'future');
+  assert.equal(c.weeks[0].overrides.percent,70);
+  assert.equal(c.weeks[8].overrides.percent,42);
+  assert.equal(c.weeks[9].overrides.percent,undefined);
+});
+test('Static max only at matching seconds, eccentric and band never use 1RM',()=>{
+  const c=buildV2(),r=c.days[1].rows[0];
+  c.weeks[0].plan={...M.armPlan(0),effort:60,tempo:4};
+  r.spec.history=[known(50),{...known(20,'both','hold'),seconds:20}];
+  r.spec.step=.25;
+  assert.equal(M.plannedLoad(c,0,r).weight,12);
+  assert.ok(M.validSnapshot(M.snapshot(c,M.sessions(c)[1])));
+  r.spec.params.seconds=21;
+  assert.equal(M.plannedLoad(c,0,r).weight,null);
+  r.spec.motion='eccentric';r.spec.manual=9;
+  assert.equal(M.plannedLoad(c,0,r).tempo,4);
+  assert.equal(M.plannedLoad(c,0,r).basis,null);
+  r.spec.motion='band';r.spec.timed=true;
+  assert.equal(M.plannedLoad(c,0,r).seconds,21);
+});
+test('Reschedule, new competition, program replacement and changed maxima preserve history and live plan',()=>{
+  const c=buildV2();
+  c.schedule['0:d0']={date:'2026-12-16'};
+  c.days[0].rows[0].spec.history=[known()];
+  const snap=M.snapshot(c,M.sessions(c)[0]);
+  const work={id:'w',trainingCycle:snap,sets:[]};
+  const active={id:'live',trainingCycle:M.snapshot(c,M.sessions(c)[1])};
+  const prev=JSON.stringify([work,active]);
+  const next=buildV2({competition:'2027-04-18'});
+  next.days[0].rows[0].spec.history=[known(50)];
+  M.freezePast(c,next,[work],active,'2026-12-18');
+  assert.ok(M.validCycle(next));
+  assert.equal(M.sessions(next,[work],active)[0].date,'2026-12-16');
+  assert.equal(next.locks['0:d0'].rows[0].weight,24);
+  assert.equal(M.plannedLoad(next,1,next.days[0].rows[0]).weight,30);
+  const replacement=buildV2();
+  replacement.days.splice(0,1);
+  M.freezePast(next,replacement,[work],active,'2026-12-18');
+  assert.ok(M.sessions(replacement,[work],active).some(s=>s.state==='done'));
+  assert.equal(JSON.stringify([work,active]),prev);
+  M.validateArchive({trainingCycles:[replacement],workouts:[work],active});
+});
+test('Adaptive progression requires repeated success, no pain, recovery, enough reserve and matching side',()=>{
+  const c=buildV2(),row=c.days[0].rows[0];
+  row.spec.history=[known(40,'both','trainingMax')];
+  const logs=[0,2].map(i=>{
+    const trainingCycle=M.snapshot(c,M.sessions(c)[i]);
+    return {trainingCycle,date:trainingCycle.date,recovery:'good',sets:Array.from({length:3},()=>({
+      exercise:row.name,cycleRowId:row.id,reps:9,weight:24,rir:2
+    }))};
+  });
+  const result=()=>M.feedback(c,logs,row,1)?.value;
+  assert.equal(result(),40.25);
+  assert.equal(M.feedback(c,logs.slice(0,1),row,1)?.value,undefined);
+  for(const recovery of ['poor','pain',undefined]) {logs[0].recovery=recovery;assert.equal(result(),undefined);}
+  logs[0].recovery='good';logs[0].sets[0].rir=0;assert.equal(result(),undefined);
+  logs[0].sets.pop();assert.equal(result(),undefined);
+});
+test('V2 archive rejects duplicate IDs, corrupt templates, controls, ranges and snapshots',()=>{
+  const c=buildV2();c.days[0].rows[0].spec.history=[known()];
+  const candidate={workouts:[{id:'w',trainingCycle:M.snapshot(c,M.sessions(c)[0])}],trainingCycles:[plan(),c],
+    cycleTemplates:[{id:'a',name:'Сила',weeks:c.weeks}]};
+  M.validateArchive(JSON.parse(JSON.stringify(candidate)));
+  for(const change of [
+    d=>d.trainingCycles[1].days[1].id='d0',
+    d=>d.trainingCycles[1].days[0].rows[0].spec.history[0].value=-1,
+    d=>d.cycleTemplates.push(d.cycleTemplates[0]),
+    d=>d.trainingCycles[1].weeks[0].plan.high=5,
+    d=>d.workouts[0].trainingCycle.rows[0].weight=1
+  ]) {const d=structuredClone(candidate);change(d);assert.throws(()=>M.validateArchive(d));}
+});

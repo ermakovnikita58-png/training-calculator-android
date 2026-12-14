@@ -66,6 +66,21 @@ class NavigationBackTest {
         js(scenario, "showPage('home');showPage(${JSONObject.quote(page)})")
         waitFor(scenario, "ForgeNavigation.inspect().current === ${JSONObject.quote(page)}")
     }
+    @Test fun cycleBuilderKeepsDraftAcrossRecreationAndHandlesSystemBack() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            openPage(scenario, "plan")
+            click(scenario, "#plan [data-fc=new]")
+            click(scenario, "#forge-cycle [data-cb=forward]")
+            waitFor(scenario, "document.querySelectorAll('.cb-week').length === 16")
+            scenario.recreate()
+            waitFor(scenario, "!!window.ForgeNavigation && document.querySelectorAll('.cb-week').length === 16")
+            pressBack(scenario, "!!document.querySelector('#forge-cycle [name=work]')")
+            pressBack(scenario, "!!document.querySelector('#forge-cycle [data-cb=discard]')")
+            click(scenario, "#forge-cycle [data-cb=discard]")
+            waitFor(scenario, "!ForgeCycles.isOpen() && ForgeNavigation.inspect().current === 'plan'")
+        }
+    }
+
     @Test fun productSourcesAndCategoryRemainReadableWithSystemTextZoom() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             openPage(scenario, "foodcatalog")

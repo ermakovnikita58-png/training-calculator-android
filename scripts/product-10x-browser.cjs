@@ -118,6 +118,7 @@ async function wizard(page, width) {
 async function cycle(page, width) {
   await scene(page, 'plan');
   await page.locator('#plan [data-fc="new"]').click();
+  await page.locator('[data-cb=classic]').click();
   await page.locator('#forge-cycle [name="preset"]').selectOption('power');
   await page.locator('#forge-cycle [name="program"]').first().check();
   if (width === 390) await page.screenshot({ path: path.join(screenshots, 'cycle-preset-390.png'), animations: 'disabled' });
