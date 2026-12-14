@@ -254,6 +254,7 @@ async function checkFlexibleCycle(page) {
 }
 
 async function checkBuilder(browser) {
+  await checkMixedCycle(browser);
   for (const width of [320,360,390,412]) {
     const page=await browser.newPage({viewport:{width,height:844},offline:true});
     page.setDefaultTimeout(12000);
@@ -327,7 +328,10 @@ async function checkBuilder(browser) {
       await act('pause');await act('pause');
       await box.locator('[data-fc=nearest]').click();
       assert.equal(await page.evaluate(()=>state.active.exercises[0].sets[0].weight),20);
-      await page.evaluate(()=>{n8LogSet(0,0);n8FinishWorkout();});
+      // Cold startup renders the workout before the cycle UI script is registered.
+      await page.reload();
+      assert.equal(await page.evaluate(()=>state.active.trainingCycle.rows[0].weight),20);
+      await page.evaluate(()=>{showPage('workout');n8LogSet(0,0);n8FinishWorkout();});
       await input('recovery').selectOption('good');
       await box.locator('[data-fc=back]').first().click();
       await page.evaluate(()=>showPage('plan'));
@@ -354,4 +358,30 @@ async function checkBuilder(browser) {
       console.error((await box.innerText()).slice(0,500));throw e;
     } finally {await page.close();}
   }
+}
+
+async function checkMixedCycle(browser) {
+ const p=await browser.newPage({offline:true,viewport:{width:360,height:800}});
+ p.setDefaultTimeout(12000);
+ p.on('dialog',d=>d.accept());const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ try {
+ await p.goto(require('node:url').pathToFileURL(require('node:path').resolve('app/src/main/assets/index.html')).href);
+ await p.evaluate(()=>{closeModal();state.trainingCycles=[];state.active=null;
+ state.programs=[{id:'one',name:'Проверка',days:[{name:'День',day:'ПН',exercises:['Статика','Негатив','Лента']}]}];save();showPage('plan')});
+ const box=p.locator('#forge-cycle'), act=(s,i=0)=>box.locator('[data-cb="'+s+'"]').nth(i).click(),
+ field=k=>box.locator('[name="'+k+'"]').first(), fill=(k,v)=>field(k).fill(String(v)), pick=(k,v)=>field(k).selectOption(v);
+ await p.locator('#plan [data-fc=new]').click();await pick('mode','single');await fill('work',6);await act('forward');
+ await act('holds');await act('forward');await field('program-v2').check();
+ await act('profile');await pick('motion','hold');await pick('side','left');await fill('kg',20);await fill('duration',20);await act('measure');
+ await act('exercise-rule');await box.locator('summary').first().click();await fill('effort',60);await act('apply-rule');
+ await act('profile',1);await pick('motion','eccentric');await fill('manual',15);await act('exercise-rule');
+ await box.locator('summary').first().click();await fill('tempo',5);await act('apply-rule');
+ await act('profile',2);await pick('motion','band');await pick('timed','true');await act('save-profile');
+ await act('forward');await act('launch');await box.locator('[data-fc=nearest]').click();
+ const data=await p.evaluate(()=>{ForgeCycleModel.validateArchive(JSON.parse(localStorage.getItem('forge_v2')));return state.active.trainingCycle.rows.map(r=>[r.motion,r.side,r.weight,r.seconds??r.reps,r.tempo??null])});
+ assert.deepEqual(data,[['hold','left',12.5,20,null],['eccentric','both',15,8,5],['band','both',0,20,null]]);
+ await p.reload();assert.equal(await p.evaluate(()=>state.active.exercises[1].tempo),5);assert.deepEqual(errors,[]);
+ console.log('PASS offline independent controls, holds, eccentric, bands, single, active restart');
+
+ } finally {await p.close();}
 }

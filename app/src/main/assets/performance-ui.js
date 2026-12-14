@@ -79,7 +79,7 @@
     const target=container.querySelector('.n8-surface'),prev=history().flatMap(w=>(w.sets||[]).filter(s=>window.ForgeProductCore.exerciseMatches(chosen,s)&&s.done!==false&&s.type!=='warmup').map(s=>({...s,date:day(w.date)}))).slice(0,3);
     if(target){target.insertAdjacentHTML('afterbegin',`<div class="fp-caption" id="fp-previous-result">${prev.length?'Ранее: '+prev.map(s=>`${fmt(s.weight,1)} кг × ${(s.unit==='seconds'?fmt(s.seconds)+' с':fmt(s.reps))} (${label(s.date)})`).map(esc).join(' · '):'Первое выполнение в этом дневнике — предыдущих результатов пока нет.'}</div>`);target.insertAdjacentHTML('beforeend',`<div class="fp-actions" style="margin-top:16px">${button('replaceExercise','Заменить',[],'quiet')}${button('removeSet','Удалить последний подход',[],'quiet')}</div>`);}
     const titleRow=target?.querySelector('.n8-row');if(titleRow){titleRow.className='fp-current-heading';titleRow.innerHTML=`<img src="${esc(ForgeArt.source(chosen.name)||ForgeArt.missingData(chosen.name))}" alt="${esc(chosen.name)}"><div><div class="fp-eyebrow">${V.index()+1} / ${a.exercises.length}</div><h2>${esc(chosen.name)}</h2></div>${button('exerciseCard','',[chosen.name],'quiet','book').replace('type="button"','type="button" aria-label="Техника упражнения"')}`;}
-    if(target && a.trainingCycle?.version===2){
+    if(target && a.trainingCycle?.version===2 && window.ForgeCycles?.detailLoad){
       const planned=a.trainingCycle.rows.find(r=>r.rowId===chosen.cycleRowId);
       if(planned)target.insertAdjacentHTML('beforeend','<p class="fp-caption">План · '+esc(window.ForgeCycles.detailLoad(planned))+'</p>');
     }
