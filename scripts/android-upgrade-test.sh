@@ -81,6 +81,9 @@ if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   adb shell settings put secure show_ime_with_hard_keyboard 1
   instrument cycle-theme-before -e forgeCycleTheme before -e class "$app.CycleAppearanceTest#baselinePickerAndMenus"
   adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+  # The screenshots used a separate diary. Start the synthetic upgrade fixture in a clean emulator.
+  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  adb shell pm clear "$app"
 fi
 instrument upgrade-seed -e forgeUpgrade seed -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#seedPreviousVersion"
 adb shell am force-stop "$app"

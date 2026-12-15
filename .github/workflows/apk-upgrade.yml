@@ -14,7 +14,38 @@ permissions:
 env:
   FORGE_GOOGLE_WEB_CLIENT_ID: ${{ vars.FORGE_GOOGLE_WEB_CLIENT_ID }}
 jobs:
+  candidate:
+    name: Build candidate and instrumentation once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble and identify the test pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          mkdir upgrade-input
+          cp app/build/outputs/apk/debug/app-debug.apk upgrade-input/candidate.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk upgrade-input/instrumentation.apk
+          git rev-parse HEAD > upgrade-input/commit.txt
+          (cd upgrade-input && sha256sum candidate.apk instrumentation.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-upgrade-input
+          path: upgrade-input/
+          if-no-files-found: error
   upgrade:
+    needs: candidate
     name: Android upgrade from ${{ matrix.version }} (API ${{ matrix.api }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -89,6 +120,10 @@ jobs:
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-upgrade-input
+          path: ${{ runner.temp }}/forge-upgrade
       - name: Prepare and sign the baseline and candidate with the same runner key
         shell: bash
         env:
@@ -106,7 +141,9 @@ jobs:
             sleep 8
             bash ./gradlew "$@" --refresh-dependencies --no-daemon
           }
-          gradle_build :app:assembleDebug :app:assembleDebugAndroidTest
+          bundle="$RUNNER_TEMP/forge-upgrade"
+          [[ "$(cat "$bundle/commit.txt")" == "$(git rev-parse HEAD)" ]]
+          (cd "$bundle" && sha256sum -c SHA256SUMS)
           mkdir -p test-results
           printf '%s\n' "$BASE_SHA" > test-results/baseline-commit.txt
           git rev-parse HEAD > test-results/candidate-commit.txt
@@ -143,8 +180,8 @@ jobs:
             "$signer" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --ks-key-alias emulator --out "$2" "$1"
           }
           sign_for_emulator "$original" "$baseline"
-          sign_for_emulator app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/forge-candidate.apk"
-          sign_for_emulator app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/forge-instrumentation.apk"
+          sign_for_emulator "$bundle/candidate.apk" "$RUNNER_TEMP/forge-candidate.apk"
+          sign_for_emulator "$bundle/instrumentation.apk" "$RUNNER_TEMP/forge-instrumentation.apk"
           cat test-results/baseline-origin.txt
       - name: Enable emulator hardware acceleration
         run: |

@@ -138,3 +138,23 @@ body:has(.forge-calendar[open]) { overflow: hidden; }
 .forge-calendar-grid button:disabled { background: transparent; color: var(--fp-secondary); }
 .forge-calendar-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
 .forge-calendar-actions [hidden] { display: none; }
+
+/* Keep the program editor usable when the title and save action need more room. */
+#n8-program .n8-dialog { container-type:inline-size; }
+#n8-program .n8-overlay-head > button {
+  background:var(--fp-raised);
+  color:var(--fp-text);
+  border-radius:var(--fp-r1);
+}
+#n8-program .n8-overlay-head > b { line-height:1.2; }
+@container (max-width:17.5rem) {
+  #n8-program .n8-overlay-head { grid-template-columns:var(--fp-touch) minmax(0,1fr); }
+  #n8-program .n8-overlay-head > button:last-child { grid-column:2; justify-self:start; }
+}
+.forge-large-text #n8-program .n8-overlay-head {
+  grid-template-columns:var(--fp-touch) minmax(0,1fr);
+}
+.forge-large-text #n8-program .n8-overlay-head > button:last-child {
+  grid-column:2;
+  justify-self:start;
+}

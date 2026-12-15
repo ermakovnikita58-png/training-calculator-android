@@ -108,7 +108,8 @@ class UpgradePersistenceTest {
                       diary.workouts[0].sets[0].cycleRowId = row.id;
                     }
                     const snapshot = JSON.stringify(diary);
-                    localStorage.setItem('forge_v2', snapshot);
+                    if (typeof forgeCommitDiary === 'function') forgeCommitDiary(diary);
+                    else localStorage.setItem('forge_v2', snapshot);
                     localStorage.setItem('forge-ci-upgrade', snapshot);
                     return localStorage.getItem('forge_v2') === snapshot;
                 })()
@@ -125,13 +126,14 @@ class UpgradePersistenceTest {
         assertEquals(BuildConfig.VERSION_CODE, versionCode())
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForApp(scenario)
-            assertEquals("true", js(scenario, """
+            assertEquals("Diary sections changed during update", "[]", js(scenario, """
                 (() => {
                     const previous = JSON.parse(localStorage.getItem('forge-ci-upgrade'));
                     const current = JSON.parse(localStorage.getItem('forge_v2'));
-                    return !!previous && !!current && current.profile.name === ${JSONObject.quote(marker)} &&
-                        ['profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active'].every(
-                            key => JSON.stringify(current[key]) === JSON.stringify(previous[key]));
+                    if (!previous || !current) return [previous ? 'missing diary' : 'missing seed reference'];
+                    if (current.profile?.name !== ${JSONObject.quote(marker)}) return ['profile marker'];
+                    return ['profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active']
+                        .filter(key => JSON.stringify(current[key]) !== JSON.stringify(previous[key]));
                 })()
             """.trimIndent()))
             scenario.recreate()
