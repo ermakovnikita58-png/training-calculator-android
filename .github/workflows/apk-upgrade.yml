@@ -8,6 +8,7 @@ on:
       - 'gradle/**'
       - '.github/workflows/apk-upgrade.yml'
       - 'scripts/android-upgrade-test.sh'
+      - 'scripts/ci-maven-mirror.gradle'
 permissions:
   contents: read
   actions: read
@@ -33,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          bash ./gradlew -I scripts/ci-maven-mirror.gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           mkdir upgrade-input
           cp app/build/outputs/apk/debug/app-debug.apk upgrade-input/candidate.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk upgrade-input/instrumentation.apk
@@ -137,9 +138,10 @@ jobs:
         run: |
           set -euo pipefail
           gradle_build() {
-            if bash ./gradlew "$@" --no-daemon; then return 0; fi
+            local mirror="$GITHUB_WORKSPACE/scripts/ci-maven-mirror.gradle"
+            if bash ./gradlew -I "$mirror" "$@" --no-daemon; then return 0; fi
             sleep 8
-            bash ./gradlew "$@" --refresh-dependencies --no-daemon
+            bash ./gradlew -I "$mirror" "$@" --refresh-dependencies --no-daemon
           }
           bundle="$RUNNER_TEMP/forge-upgrade"
           [[ "$(cat "$bundle/commit.txt")" == "$(git rev-parse HEAD)" ]]
@@ -190,9 +192,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Prepare emulator SDK with download retries
         shell: bash
+        env:
+          BASE_VERSION_CODE: ${{ matrix.version_code }}
         run: |
+          packages=(libpulse0)
+          if [[ "$BASE_VERSION_CODE" == 31 ]]; then packages+=(ffmpeg); fi
           sudo apt-get update -q
-          sudo apt-get install -y libpulse0
+          sudo apt-get install -y "${packages[@]}"
           for delay in 0 5 15; do
             sleep "$delay"
             if sdkmanager "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64" && "$ANDROID_HOME/emulator/emulator" -version; then exit 0; fi

@@ -1,0 +1,12 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// Hosted runners intermittently receive HTTP 429 from Maven Central.
+settingsEvaluated { settings ->
+    [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repositories ->
+        repositories.withType(MavenArtifactRepository).each { repository ->
+            if (repository.url.toString().replaceAll('/+$', '') == 'https://repo.maven.apache.org/maven2') {
+                repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+        }
+    }
+}

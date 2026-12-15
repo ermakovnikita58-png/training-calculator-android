@@ -23,6 +23,8 @@ jobs:
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Configure the Maven Central mirror on the runner
+        run: install -D scripts/ci-maven-mirror.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forge-maven.init.gradle"
       - name: Build APKs, run JVM tests and lint
         run: bash ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
       - name: Compile store variants and verify that checkout stays disabled

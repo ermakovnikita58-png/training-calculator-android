@@ -26,9 +26,16 @@ app=ru.trainingcalculator.app
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 # Let the Google APIs image finish its first launcher initialization before
 # taking it offline. This is emulator setup, not an app permission change.
-adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+for attempt in {1..5}; do
+  if timeout 20 adb wait-for-device &&
+     adb shell input keyevent KEYCODE_WAKEUP &&
+     adb shell wm dismiss-keyguard &&
+     timeout 25 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME; then
+    break
+  fi
+  if [[ "$attempt" == 5 ]]; then exit 1; fi
+  sleep 3
+done
 sleep 15
 
 instrument() {
@@ -50,7 +57,8 @@ record_cold_start() {
   wait "$recorder"
   adb pull "$remote" test-results/android-cycle-theme/after-cold-start.mp4
   # The center crop excludes the status/navigation areas and the launcher search bar.
-  ffmpeg -v error -i test-results/android-cycle-theme/after-cold-start.mp4     -vf "fps=30,crop=iw/2:ih/3:iw/4:ih/3,scale=32:32" -pix_fmt rgb24 -f rawvideo test-results/cold-start.rgb
+  ffmpeg -v error -i test-results/android-cycle-theme/after-cold-start.mp4 \
+    -vf "fps=30,crop=iw/2:ih/3:iw/4:ih/3,scale=32:32" -pix_fmt rgb24 -f rawvideo test-results/cold-start.rgb
   python3 - <<'PY'
 from pathlib import Path
 pixels = Path('test-results/cold-start.rgb').read_bytes()
