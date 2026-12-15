@@ -39,6 +39,33 @@ instrument() {
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "test-results/$name.txt"
 }
 
+record_cold_start() {
+  local remote=/sdcard/forge-cold-start.mp4
+  adb shell am force-stop "$app"
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+  adb shell screenrecord --time-limit 6 --bit-rate 1500000 "$remote" &
+  local recorder=$!
+  sleep 1
+  adb shell am start -W -n "$app/.MainActivity" | tee test-results/cold-start.txt
+  wait "$recorder"
+  adb pull "$remote" test-results/android-cycle-theme/after-cold-start.mp4
+  # The center crop excludes the status/navigation areas and the launcher search bar.
+  ffmpeg -v error -i test-results/android-cycle-theme/after-cold-start.mp4     -vf "fps=30,crop=iw/2:ih/3:iw/4:ih/3,scale=32:32" -pix_fmt rgb24 -f rawvideo test-results/cold-start.rgb
+  python3 - <<'PY'
+from pathlib import Path
+pixels = Path('test-results/cold-start.rgb').read_bytes()
+frame_bytes = 32 * 32 * 3
+assert len(pixels) >= 30 * frame_bytes and len(pixels) % frame_bytes == 0
+brightest = 0.0
+for start in range(0, len(pixels), frame_bytes):
+    frame = pixels[start:start+frame_bytes]
+    white = sum(min(r,g,b) >= 235 for r,g,b in zip(frame[0::3], frame[1::3], frame[2::3]))
+    brightest = max(brightest, white / (32 * 32))
+print(f'Cold launch: frames={len(pixels)//frame_bytes}; highest near-white share in center={brightest:.3f}')
+assert brightest < 0.5
+PY
+}
+
 baseline="$RUNNER_TEMP/forge-baseline.apk"
 candidate="$RUNNER_TEMP/forge-candidate.apk"
 signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -73,6 +100,7 @@ instrument offline-relaunch -e forgeUpgrade verify -e class "$app.UpgradePersist
 if [[ "$BASE_VERSION_CODE" == 26 || "$BASE_VERSION_CODE" == 27 ]]; then exit 0; fi
 adb shell settings put secure show_ime_with_hard_keyboard 1
 if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  record_cold_start | tee test-results/cold-start-frames.txt
   instrument cycle-theme-after -e forgeCycleTheme after -e class "$app.CycleAppearanceTest#appThemeCalendarAndKeyboard"
   adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
 fi
@@ -100,4 +128,8 @@ done
 if ! instrument gesture-back -e forgeBackInput gesture -e class "$app.NavigationBackTest#systemBackClosesCardThenReturnsThroughPages"; then
   adb shell dumpsys activity service com.android.systemui/.SystemUIService > test-results/gesture-systemui.txt
   exit 1
+fi
+
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  instrument cycle-theme-gesture -e forgeCycleTheme gesture -e class "$app.CycleAppearanceTest#calendarDismissesWithAndroidGesture"
 fi

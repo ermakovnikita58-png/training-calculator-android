@@ -10,12 +10,12 @@ function pixels(png){
  return {width,height,at:(x,y)=>[...out.subarray((y*width+x)*channels,(y*width+x)*channels+3)]};
 }
 async function checkScreen(page,png,width){
- const p=pixels(png);assert.equal(p.width,width);assert.deepEqual(p.at(1,1),[11,16,22],'brand background token');
+ const p=pixels(png);assert.equal(p.width,width);assert.deepEqual(p.at(1,1),[13,21,16],'brand background token');
  const boxes=await page.evaluate(()=>({header:document.querySelector('.top').getBoundingClientRect().toJSON(),title:document.querySelector('.page.active h1')?.getBoundingClientRect().toJSON(),navigation:document.querySelector('.tabbar').getBoundingClientRect().toJSON(),buttons:[...document.querySelectorAll('.tab')].map(e=>e.getBoundingClientRect().toJSON())}));
  assert.ok(boxes.header.height>=48);assert.ok(boxes.title&&boxes.title.top>=boxes.header.bottom-1&&boxes.title.top<boxes.header.bottom+100,'heading follows header without a viewport spacer');
  assert.ok(boxes.navigation.bottom<=p.height+1,'bottom panel is inside viewport');
  for(const b of boxes.buttons)assert.ok(b.height>=48&&b.width>=48,'48px navigation targets');
- let primary=0;for(let y=Math.max(0,Math.floor(boxes.navigation.top));y<p.height;y++)for(let x=0;x<p.width;x++){const c=p.at(x,y);if(c[0]===209&&c[1]===255&&c[2]===99)primary++;}
+ let primary=0;for(let y=Math.max(0,Math.floor(boxes.navigation.top));y<p.height;y++)for(let x=0;x<p.width;x++){const c=p.at(x,y);if(c[0]===199&&c[1]===243&&c[2]===107)primary++;}
  assert.ok(primary>10,'selected tab has visible lime accent in screenshot');
 }
 module.exports={checkScreen,pixels};

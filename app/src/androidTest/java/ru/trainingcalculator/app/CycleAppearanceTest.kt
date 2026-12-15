@@ -178,6 +178,11 @@ class CycleAppearanceTest {
                 assertFalse(appearance.isAppearanceLightNavigationBars)
             }
             assertEquals("true", js(scenario,"matchMedia('(prefers-color-scheme: dark)').matches"))
+            for (page in listOf("home","plan","workout","library","nutrition","progress","profile","account")) {
+                js(scenario,"ForgeCycles.close();showPage('$page');true")
+                waitFor(scenario,"ForgeNavigation.inspect().current==='$page'")
+                assertEquals(JSONObject.quote("rgb(13, 21, 16)"),js(scenario,"getComputedStyle(document.body).backgroundColor"))
+            }
             seedClassic(scenario)
             tap(scenario,"#forge-cycle .fc-settings [name=start] + button")
             waitFor(scenario,"ForgeCalendar.isOpen()")
@@ -228,6 +233,22 @@ class CycleAppearanceTest {
             back()
             waitFor(scenario,"!!document.querySelector('#forge-cycle [data-cb=discard]')")
             click(scenario,"#forge-cycle [data-cb=discard]")
+        }
+    }
+
+    @Test fun calendarDismissesWithAndroidGesture() {
+        assumeTrue(args.getString("forgeCycleTheme") == "gesture")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            js(scenario,"ForgeCycles.close(); localStorage.removeItem('forge_cycle_builder_v2'); showPage('home');true")
+            click(scenario,".tabbar [data-page=plan]")
+            click(scenario,"#plan [data-fc=new]")
+            tap(scenario,"#forge-cycle [name=start] + button")
+            waitFor(scenario,"ForgeCalendar.isOpen()")
+            val y = device.displayHeight / 2
+            assertTrue(device.swipe(1,y,(device.displayWidth*.4).toInt(),y,40))
+            waitFor(scenario,"!ForgeCalendar.isOpen() && ForgeCycles.isOpen()")
+            assertEquals("true",js(scenario,"!!document.querySelector('#forge-cycle [name=start] + button')"))
         }
     }
 
