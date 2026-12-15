@@ -61,8 +61,17 @@ class NavigationBackTest {
         waitFor(scenario, condition)
     }
 
+    private fun prepareNavigation(scenario: ActivityScenario<MainActivity>) {
+        waitFor(scenario, "!!window.ForgeNavigation && !!window.ForgePerformance && !!window.ForgeCycles")
+        // The upgrade fixture deliberately restores a saved cycle on launch.
+        // Use the ordinary Back action before starting an unrelated screen scenario.
+        if (js(scenario, "ForgeCycles.isOpen() && !!document.querySelector('.cb-overview-hero')") == "true") {
+            pressBack(scenario, "!ForgeCycles.isOpen()")
+        }
+    }
+
     private fun openPage(scenario: ActivityScenario<MainActivity>, page: String) {
-        waitFor(scenario, "!!window.ForgeNavigation && !!window.ForgePerformance")
+        prepareNavigation(scenario)
         js(scenario, "showPage('home');showPage(${JSONObject.quote(page)})")
         waitFor(scenario, "ForgeNavigation.inspect().current === ${JSONObject.quote(page)}")
     }
@@ -230,7 +239,7 @@ class NavigationBackTest {
             }
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor(scenario, "!!window.ForgeExerciseLibrary && !!window.ForgeNavigation && !!window.ForgePerformance")
+            prepareNavigation(scenario)
             js(scenario, "showPage('home');showPage('plan');showPage('library');ForgeExerciseLibrary.showGroups();y8OpenCard(encodeURIComponent('Жим штанги стоя'),'library')")
             waitFor(scenario, "ForgeNavigation.inspect().overlay==='y8DetailBack'")
             goBack()
@@ -243,7 +252,7 @@ class NavigationBackTest {
     }
     @Test fun javascriptFailureDoesNotFinishActivity() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor(scenario, "!!window.ForgeNavigation")
+            prepareNavigation(scenario)
             js(scenario, "showPage('plan');window.savedBack=ForgeNavigation.back;ForgeNavigation.back=()=>{throw Error('test failure')}")
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand("input keyevent KEYCODE_BACK")
             Thread.sleep(300)
@@ -253,7 +262,7 @@ class NavigationBackTest {
     }
     @Test fun recreationRestoresPageAndScroll() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor(scenario, "!!window.ForgeNavigation")
+            prepareNavigation(scenario)
             js(scenario, "showPage('home');showPage('library');scrollTo(0,300);ForgeNavigation.persist()")
             scenario.recreate()
             waitFor(scenario, "!!window.ForgeNavigation && ForgeNavigation.inspect().current==='library'")
@@ -262,7 +271,7 @@ class NavigationBackTest {
     }
     @Test fun libraryBackRetainsFiltersThenReturnsThroughGroups() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor(scenario, "!!window.ForgeExerciseLibrary && !!window.ForgeNavigation && !!window.ForgePerformance")
+            prepareNavigation(scenario)
             js(scenario, "showPage('home');showPage('plan');showPage('library');ForgeExerciseLibrary.openGroup('Плечи','гантел');scrollTo(0,200);y8OpenCard(encodeURIComponent('Жим гантелей сидя'),'library')")
             val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
             waitFor(scenario, "ForgeNavigation.inspect().overlay==='y8DetailBack'")

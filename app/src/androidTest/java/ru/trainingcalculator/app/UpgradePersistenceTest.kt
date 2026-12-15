@@ -164,9 +164,15 @@ class UpgradePersistenceTest {
                 val plannedWeight = if (args.getString("forgeBaseCode") == "32") "15" else "37.5"
                 assertEquals(plannedWeight, js(scenario, "state.workouts[0].trainingCycle.rows[0].weight"))
                 assertEquals("true", js(scenario, "ForgeCycleModel.validCycle(state.trainingCycles[0])"))
+                if (js(scenario, "ForgeCycles.isOpen() && !!document.querySelector('.cb-overview-hero')") == "true") {
+                    device.executeShellCommand("input keyevent KEYCODE_BACK")
+                    waitFor(scenario, "!ForgeCycles.isOpen()")
+                }
                 js(scenario, "showPage('progress')")
                 click(scenario, "#progress [data-fc=journal]")
                 waitFor(scenario, "document.querySelector('#fc-heading').textContent==='План и факт'")
+                device.executeShellCommand("input keyevent KEYCODE_BACK")
+                waitFor(scenario, "!ForgeCycles.isOpen()")
             }
         }
     }
@@ -177,6 +183,10 @@ class UpgradePersistenceTest {
         assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForApp(scenario)
+            if (js(scenario, "ForgeCycles.isOpen() && !!document.querySelector('.cb-overview-hero')") == "true") {
+                device.executeShellCommand("input keyevent KEYCODE_BACK")
+                waitFor(scenario, "!ForgeCycles.isOpen()")
+            }
             js(scenario, "forgeCommitDiary({...state,active:null});true")
             js(scenario, "showPage('plan')")
             click(scenario, "#plan [data-fc=template][data-index='0']")
