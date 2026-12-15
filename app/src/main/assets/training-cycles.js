@@ -361,7 +361,7 @@
     const params = effective(d,week);
     const tag = ['rest','deload','taper'].includes(week.kind) ? M.phases[week.kind] : `Неделя ${index+1}`;
     return `<button type="button" class="cb-week" data-cb="week" data-value="${index}" aria-pressed="${active===index}">
-      <span>${esc(tag)}</span><strong data-week-percent class="${plannedPercent(params.percent,params.high).length>8?'cb-long-percent':''}">${week.kind==='rest'?'—':esc(plannedPercent(params.percent,params.high))}</strong>
+      <span>${esc(tag)}</span><strong data-week-percent class="${plannedPercent(params.percent,params.high).length>8?'cb-long-percent':''}">${week.kind==='rest'?'—':percentMarkup(params.percent,params.high)}</strong>
     </button>`;
   }
 
@@ -463,7 +463,7 @@
     const week = shownWeek(d,index);
     const params = effective(d,week);
     if (tile) {
-      tile.textContent = week.kind==='rest'?'—':plannedPercent(params.percent,params.high);
+      tile.innerHTML = week.kind==='rest'?'—':percentMarkup(params.percent,params.high);
       tile.classList.toggle('cb-long-percent',tile.textContent.length>8);
     }
     const preview = body.querySelector('[data-week-calculation]');
@@ -640,6 +640,10 @@
 
   const plannedPercent = (lower, upper) =>
     `${format(lower)}${upper != null && upper !== lower ? '–'+format(upper) : ''}%`;
+  // A range can break between its endpoints. Keep each number and its percent sign together.
+  const percentMarkup = (lower, upper) => upper == null || upper === lower
+    ? `<span class="cb-percent-piece">${esc(format(lower))}%</span>`
+    : `<span class="cb-percent-piece">${esc(format(lower))}–</span><wbr><span class="cb-percent-piece">${esc(format(upper))}%</span>`;
   const weekStart = (c, index) => M.addDays(c.start, index * 7);
   const weekEnd = (c, index) => {
     const first = weekStart(c,index);
@@ -676,7 +680,7 @@
           const aria = `Неделя ${index+1} · ${M.phases[week.kind]} · ${value}${done?' · выполнена':''}`;
           return `<button type="button" class="cb-bar ${style}" data-cb="jump" data-value="${index}"
             aria-label="${esc(aria)}" ${current===index?'aria-current="date"':''}>
-            <span class="cb-bar-value">${esc(value)}</span>
+            <span class="cb-bar-value">${isRest?'Отдых':percentMarkup(percent,high)}</span>
             <span class="cb-bar-track"><span style="--load-level:${isRest ? 9 : percent}%"></span></span>
             <span class="cb-bar-index">${index+1}${done?'<span class="cb-done" aria-hidden="true">✓</span>':''}</span>
           </button>`;

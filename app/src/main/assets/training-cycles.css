@@ -257,7 +257,8 @@ body:has(.fc-dialog[open]) { overflow: hidden; }
 #fc-body .cb-week[aria-pressed="true"] { background: var(--fp-primary); color: var(--fp-on-primary); }
 .cb-week > span { font-size: .72rem; color: var(--fp-secondary); }
 .cb-week[aria-pressed="true"] > span { color: inherit; }
-.cb-week > strong { font-size: clamp(.85rem,3.8vw,1.08rem); line-height: 1.14; white-space: nowrap; letter-spacing: -.035em; }
+.cb-week > strong { font-size: clamp(.85rem,3.8vw,1.08rem); line-height: 1.14; white-space: normal; overflow-wrap:normal; letter-spacing: -.035em; max-width:100%; }
+.cb-percent-piece { white-space:nowrap; }
 .cb-week .cb-long-percent { font-size: .73rem; }
 .cb-range {
   margin: 0;
@@ -303,7 +304,7 @@ body:has(.fc-dialog[open]) { overflow: hidden; }
 }
 .cb-bars .cb-bar {
   display: grid;
-  grid-template-rows: auto 46px auto;
+  grid-template-rows: auto 38px auto;
   grid-template-columns: minmax(0,1fr);
   min-width: 0;
   padding: .2rem .045rem;
@@ -314,7 +315,7 @@ body:has(.fc-dialog[open]) { overflow: hidden; }
   background: transparent;
   color: var(--fp-text);
 }
-.cb-bar-value { font-size: .64rem; font-weight: 700; white-space: nowrap; letter-spacing: -.035em; }
+.cb-bar-value { min-height:2.05em; font-size:.64rem; font-weight:700; line-height:1.02; white-space:normal; overflow-wrap:normal; align-content:end; letter-spacing:-.03em; }
 .cb-bar-index { font-size: .75rem; color: var(--fp-secondary); white-space: nowrap; }
 .cb-bar-track { display: flex; align-items: end; }
 .cb-bar-track > span { display: block; width: 100%; max-width: 100%; height: max(5px,var(--load-level)); border-radius: .39rem; background: var(--fp-bar); }
@@ -344,6 +345,7 @@ body:has(.fc-dialog[open]) { overflow: hidden; }
 }
 .forge-large-text .cb-week-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .forge-large-text .cb-bars { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.forge-large-text .cb-decimal-bars { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .forge-large-text .cb-overview-actions { grid-template-columns: 1fr; }
 @media (max-height: 500px) { .fc-modern #fc-footer { padding-block: .3rem; } }
 #fc-body .cb-row {

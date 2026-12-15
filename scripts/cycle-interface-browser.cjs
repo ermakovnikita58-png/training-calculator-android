@@ -101,7 +101,7 @@ async function editing(browser,width,large=false) {
     assert.deepEqual(await box(page).locator('.cb-block h3').allTextContents(),['Блок 1','Блок 2','Подводка']);
     assert.equal(await box(page).locator('.cb-bar').count(),18);
     assert.equal(await box(page).locator('.cb-bar[aria-current="date"]').count(),1);
-    assert.match(await box(page).locator('.cb-bar').first().innerText(),/50–55%/);
+    assert.match(await box(page).locator('.cb-bar').first().textContent(),/50–55%/);
     await checkGeometry(page,`обзор ${width}`);
     if (screens) await shot(page,'after-overview-390');
     await act(page,'edit').click();
@@ -142,7 +142,7 @@ async function editing(browser,width,large=false) {
     await context.setOffline(true);
     await page.reload();
     await box(page).locator('.cb-bar').first().waitFor();
-    assert.match(await box(page).locator('.cb-bar').first().innerText(),/52–55%/);
+    assert.match(await box(page).locator('.cb-bar').first().textContent(),/52–55%/);
     const result = await page.evaluate(()=>{
       const model=ForgeCycleModel, cycle=state.trainingCycles[0], row=cycle.days[1].rows[0];
       const archived=JSON.parse(localStorage.getItem('forge_v2'));
