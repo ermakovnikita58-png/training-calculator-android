@@ -101,6 +101,27 @@ class CycleAppearanceTest {
         assertTrue(device.takeScreenshot(File(dir,"$name.png")))
     }
 
+    private fun captureWeb(scenario: ActivityScenario<MainActivity>, name: String) {
+        val painted = CountDownLatch(1)
+        scenario.onActivity { activity ->
+            val web = requireNotNull(findWeb(activity.window.decorView))
+            web.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    web.invalidate()
+                    web.postOnAnimation { web.postOnAnimation { painted.countDown() } }
+                }
+            })
+        }
+        assertTrue("WebView rendered $name", painted.await(10, TimeUnit.SECONDS))
+        capture(name)
+    }
+
+    private fun startFreshBuilder(scenario: ActivityScenario<MainActivity>) {
+        js(scenario,"ForgeCycles.close(); localStorage.removeItem('forge_cycle_builder_v2'); showPage('home');true")
+        click(scenario,".tabbar [data-page=plan]")
+        click(scenario,"#plan [data-fc=new]")
+    }
+
     private fun seedClassic(scenario: ActivityScenario<MainActivity>) {
         js(scenario, """
             (() => {
@@ -186,14 +207,13 @@ class CycleAppearanceTest {
             seedClassic(scenario)
             tap(scenario,"#forge-cycle .fc-settings [name=start] + button")
             waitFor(scenario,"ForgeCalendar.isOpen()")
-            capture("after-classic-calendar")
+            captureWeb(scenario,"after-classic-calendar")
             val previous = js(scenario,"document.querySelector('#forge-cycle .fc-settings [name=start]').value")
             click(scenario,"#forge-calendar [data-day='2026-12-15']")
             back()
             waitFor(scenario,"!ForgeCalendar.isOpen() && ForgeCycles.isOpen()")
             assertEquals(previous,js(scenario,"document.querySelector('#forge-cycle .fc-settings [name=start]').value"))
-            click(scenario,"#forge-cycle .fc-header [data-fc=close]")
-            click(scenario,"#plan [data-fc=new]")
+            startFreshBuilder(scenario)
             setChoice(scenario,"mode","meet")
             js(scenario,"""
                 (()=>{for(const [name,value] of [['start','2026-12-14'],['competition','2027-04-17'],['work','7'],['off','1'],['taper','2']]){
@@ -202,7 +222,7 @@ class CycleAppearanceTest {
             """.trimIndent())
             tap(scenario,"#forge-cycle [name=start] + button")
             waitFor(scenario,"ForgeCalendar.isOpen()")
-            capture("after-builder-calendar")
+            captureWeb(scenario,"after-builder-calendar")
             click(scenario,"#forge-calendar [data-calendar=next]")
             click(scenario,"#forge-calendar [data-calendar=previous]")
             click(scenario,"#forge-calendar [data-day='2026-12-15']")
@@ -215,7 +235,7 @@ class CycleAppearanceTest {
             tap(scenario,"#forge-cycle [name=name]")
             waitFor(scenario,"document.body.classList.contains('forge-keyboard')")
             assertEquals("true",js(scenario,"document.querySelector('#fc-footer').getBoundingClientRect().bottom<=innerHeight+1"))
-            capture("after-keyboard")
+            captureWeb(scenario,"after-keyboard")
             back()
             waitFor(scenario,"!document.body.classList.contains('forge-keyboard') && ForgeCycles.isOpen()")
             click(scenario,"#forge-cycle [data-cb=forward]")
@@ -223,6 +243,8 @@ class CycleAppearanceTest {
             js(scenario,"document.querySelector('[data-cb=arm]').closest('details').open=true;true")
             tap(scenario,"#forge-cycle [data-cb=arm]")
             assertTrue(device.wait(Until.hasObject(By.res("android:id/button1")),6_000))
+            val cancel = By.res("android:id/button2").text(Regex("Отмена", RegexOption.IGNORE_CASE).toPattern())
+            assertTrue(device.wait(Until.hasObject(cancel),6_000))
             capture("after-confirm")
             back()
             scenario.recreate()
@@ -233,6 +255,10 @@ class CycleAppearanceTest {
             back()
             waitFor(scenario,"!!document.querySelector('#forge-cycle [data-cb=discard]')")
             click(scenario,"#forge-cycle [data-cb=discard]")
+            waitFor(scenario,"!ForgeCycles.isOpen() && !localStorage.getItem('forge_cycle_builder_v2') && !localStorage.getItem('forge_cycle_open_v1')")
+            scenario.recreate()
+            ready(scenario)
+            waitFor(scenario,"!ForgeCycles.isOpen()")
         }
     }
 
@@ -240,9 +266,7 @@ class CycleAppearanceTest {
         assumeTrue(args.getString("forgeCycleTheme") == "gesture")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
-            js(scenario,"ForgeCycles.close(); localStorage.removeItem('forge_cycle_builder_v2'); showPage('home');true")
-            click(scenario,".tabbar [data-page=plan]")
-            click(scenario,"#plan [data-fc=new]")
+            startFreshBuilder(scenario)
             tap(scenario,"#forge-cycle [name=start] + button")
             waitFor(scenario,"ForgeCalendar.isOpen()")
             val y = device.displayHeight / 2
@@ -257,17 +281,15 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             waitFor(scenario,"document.documentElement.classList.contains('forge-large-text')")
-            js(scenario,"ForgeCycles.close();showPage('home');true")
-            click(scenario,".tabbar [data-page=plan]")
-            click(scenario,"#plan [data-fc=new]")
+            startFreshBuilder(scenario)
             click(scenario,"#forge-cycle [name=start] + button")
             waitFor(scenario,"ForgeCalendar.isOpen()")
-            capture("after-calendar-150")
+            captureWeb(scenario,"after-calendar-150")
             back()
             click(scenario,"#forge-cycle [data-cb=forward]")
             waitFor(scenario,"document.querySelectorAll('.cb-week').length===4")
             assertEquals("2",js(scenario,"getComputedStyle(document.querySelector('.cb-week-grid')).gridTemplateColumns.split(' ').length"))
-            capture("after-weeks-150")
+            captureWeb(scenario,"after-weeks-150")
             js(scenario,"ForgeCycles.close();localStorage.removeItem('forge_cycle_builder_v2');true")
         }
     }

@@ -112,18 +112,12 @@ if [[ "$BASE_VERSION_CODE" == 26 || "$BASE_VERSION_CODE" == 27 ]]; then exit 0; 
 adb shell settings put secure show_ime_with_hard_keyboard 1
 if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   record_cold_start | tee test-results/cold-start-frames.txt
-  instrument cycle-theme-after -e forgeCycleTheme after -e class "$app.CycleAppearanceTest#appThemeCalendarAndKeyboard"
-  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
 fi
 instrument offline-device -e notClass "$app.UpgradePersistenceTest"
 adb pull "/sdcard/Android/data/$app/files/ux-v2" test-results/android-ux-v2
 adb shell settings put system font_scale 1.5
 adb shell am force-stop "$app"
 instrument system-text-scale -e forgeFontScale verify -e class "$app.NavigationBackTest#systemFontScaleIsAppliedToTheProductScreen"
-if [[ "$BASE_VERSION_CODE" == 31 ]]; then
-  instrument cycle-theme-scale -e forgeCycleTheme scale -e class "$app.CycleAppearanceTest#enlargedCalendarAndWeekGrid"
-  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
-fi
 adb shell settings put system font_scale 1.0
 adb shell am force-stop "$app"
 instrument upgrade-cycles -e forgeUpgrade cycles -e class "$app.UpgradePersistenceTest#verifyCycleAfterUpgrade"
@@ -142,5 +136,10 @@ if ! instrument gesture-back -e forgeBackInput gesture -e class "$app.Navigation
 fi
 
 if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  # Capture with a dedicated draft after the general navigation and upgrade regressions.
+  instrument cycle-theme-after -e forgeCycleTheme after -e class "$app.CycleAppearanceTest#appThemeCalendarAndKeyboard"
   instrument cycle-theme-gesture -e forgeCycleTheme gesture -e class "$app.CycleAppearanceTest#calendarDismissesWithAndroidGesture"
+  adb shell settings put system font_scale 1.5
+  adb shell am force-stop "$app"
+  instrument cycle-theme-scale -e forgeCycleTheme scale -e class "$app.CycleAppearanceTest#enlargedCalendarAndWeekGrid"
 fi

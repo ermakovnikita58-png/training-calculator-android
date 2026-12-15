@@ -1,0 +1,4 @@
+<resources>
+    <string name="forge_dialog_confirm">ОК</string>
+    <string name="forge_dialog_cancel">Отмена</string>
+</resources>

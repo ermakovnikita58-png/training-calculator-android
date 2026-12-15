@@ -292,12 +292,12 @@ class MainActivity : ComponentActivity() {
         val builder = AlertDialog.Builder(this, R.style.AppTheme_Dialog)
             .setTitle(applicationInfo.loadLabel(packageManager))
             .setMessage(message)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setPositiveButton(R.string.forge_dialog_confirm) { _, _ ->
                 accepted = true
                 if (result is JsPromptResult) result.confirm(editor?.text?.toString().orEmpty())
                 else result.confirm()
             }
-        if (!alert) builder.setNegativeButton(android.R.string.cancel, null)
+        if (!alert) builder.setNegativeButton(R.string.forge_dialog_cancel, null)
         if (editor != null) {
             val horizontalPadding = (24 * resources.displayMetrics.density).toInt()
             builder.setView(FrameLayout(this).apply {
