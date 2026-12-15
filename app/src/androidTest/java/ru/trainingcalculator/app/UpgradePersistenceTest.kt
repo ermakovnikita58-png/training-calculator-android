@@ -95,20 +95,41 @@ class UpgradePersistenceTest {
                           exercises:[{name:'Upgrade custom exercise', sets:[{weight:22,reps:5,done:true,note:'Draft set'}]}]}
                     };
                     if (window.ForgeCycleModel) {
-                      const cycle = ForgeCycleModel.createCycle(diary.programs[0],'2026-01-05','old-cycle');
+                      const installedTheme = ${args.getString("forgeBaseCode") == "32"};
+                      if (installedTheme) {
+                        diary.programs[0].name='Луч';
+                        diary.programs[0].days[0].name='Луч';
+                        diary.programs.push({id:'upgrade-side',name:'Бок',days:[
+                          {day:'ЧТ',name:'Бок',exercises:['Статика на бок в блоке'],
+                           exerciseConfig:{'Статика на бок в блоке':{unit:'seconds',seconds:20,weight:15}}}
+                        ]});
+                      }
+                      const cycle = installedTheme
+                        ? ForgeCycleModel.createCycle(diary.programs,'2026-12-14','old-cycle','2027-04-16','general')
+                        : ForgeCycleModel.createCycle(diary.programs[0],'2026-01-05','old-cycle');
                       const row = cycle.days[0].rows[0];
                       row.selected = true;
                       cycle.status = 'active';
                       cycle.stage = 2;
-                      cycle.bases[row.group] = {type:'fiveRM',source:'known',date:'2026-01-04',value:40};
-                      cycle.weeks[0].loads[row.id] = {percent:95};
+                      if (installedTheme) {
+                        cycle.competition='2027-04-17';
+                        cycle.weeks[7].kind=cycle.weeks[15].kind='deload';
+                        cycle.weeks[16].kind=cycle.weeks[17].kind='taper';
+                        cycle.bases[row.group]={type:'trainingMax',source:'known',date:'2026-12-13',value:25};
+                        cycle.weeks[0].loads[row.id]={sets:3,reps:15,percent:55};
+                      } else {
+                        cycle.bases[row.group] = {type:'fiveRM',source:'known',date:'2026-01-04',value:40};
+                        cycle.weeks[0].loads[row.id] = {percent:95};
+                      }
                       const first = ForgeCycleModel.sessions(cycle)[0];
                       diary.trainingCycles = [cycle];
+                      if (installedTheme) diary.workouts[0].date = first.date;
                       diary.workouts[0].trainingCycle = ForgeCycleModel.snapshot(cycle,first);
                       diary.workouts[0].sets[0].cycleRowId = row.id;
                     }
                     const snapshot = JSON.stringify(diary);
-                    localStorage.setItem('forge_v2', snapshot);
+                    if (typeof forgeCommitDiary === 'function') forgeCommitDiary(diary);
+                    else localStorage.setItem('forge_v2', snapshot);
                     localStorage.setItem('forge-ci-upgrade', snapshot);
                     return localStorage.getItem('forge_v2') === snapshot;
                 })()
@@ -125,13 +146,14 @@ class UpgradePersistenceTest {
         assertEquals(BuildConfig.VERSION_CODE, versionCode())
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForApp(scenario)
-            assertEquals("true", js(scenario, """
+            assertEquals("Diary sections changed during update", "[]", js(scenario, """
                 (() => {
                     const previous = JSON.parse(localStorage.getItem('forge-ci-upgrade'));
                     const current = JSON.parse(localStorage.getItem('forge_v2'));
-                    return !!previous && !!current && current.profile.name === ${JSONObject.quote(marker)} &&
-                        ['profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active'].every(
-                            key => JSON.stringify(current[key]) === JSON.stringify(previous[key]));
+                    if (!previous || !current) return [previous ? 'missing diary' : 'missing seed reference'];
+                    if (current.profile?.name !== ${JSONObject.quote(marker)}) return ['profile marker'];
+                    return ['profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active']
+                        .filter(key => JSON.stringify(current[key]) !== JSON.stringify(previous[key]));
                 })()
             """.trimIndent()))
             scenario.recreate()
@@ -139,11 +161,18 @@ class UpgradePersistenceTest {
             assertEquals(JSONObject.quote(marker), js(scenario, "state.profile.name"))
             assertEquals("22", js(scenario, "state.active.exercises[0].sets[0].weight"))
             if (js(scenario,"state.trainingCycles.length > 0") == "true") {
-                assertEquals("37.5", js(scenario, "state.workouts[0].trainingCycle.rows[0].weight"))
+                val plannedWeight = if (args.getString("forgeBaseCode") == "32") "15" else "37.5"
+                assertEquals(plannedWeight, js(scenario, "state.workouts[0].trainingCycle.rows[0].weight"))
                 assertEquals("true", js(scenario, "ForgeCycleModel.validCycle(state.trainingCycles[0])"))
+                if (js(scenario, "ForgeCycles.isOpen() && !!document.querySelector('.cb-overview-hero')") == "true") {
+                    device.executeShellCommand("input keyevent KEYCODE_BACK")
+                    waitFor(scenario, "!ForgeCycles.isOpen()")
+                }
                 js(scenario, "showPage('progress')")
                 click(scenario, "#progress [data-fc=journal]")
                 waitFor(scenario, "document.querySelector('#fc-heading').textContent==='План и факт'")
+                device.executeShellCommand("input keyevent KEYCODE_BACK")
+                waitFor(scenario, "!ForgeCycles.isOpen()")
             }
         }
     }
@@ -154,11 +183,16 @@ class UpgradePersistenceTest {
         assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForApp(scenario)
+            if (js(scenario, "ForgeCycles.isOpen() && !!document.querySelector('.cb-overview-hero')") == "true") {
+                device.executeShellCommand("input keyevent KEYCODE_BACK")
+                waitFor(scenario, "!ForgeCycles.isOpen()")
+            }
             js(scenario, "forgeCommitDiary({...state,active:null});true")
             js(scenario, "showPage('plan')")
             click(scenario, "#plan [data-fc=template][data-index='0']")
             click(scenario, "#forge-cycle [data-fc=template-save]")
             click(scenario, "#n8-program [data-fc=open]")
+            click(scenario, "#forge-cycle .cb-advanced summary")
             click(scenario, "#forge-cycle [data-cb=classic]")
             click(scenario, "#forge-cycle [name=program][value='upgrade-program']")
             click(scenario, "#forge-cycle [data-fc=create]")
@@ -183,9 +217,10 @@ class UpgradePersistenceTest {
             waitForApp(scenario)
             waitFor(scenario, "document.querySelector('#forge-cycle')?.open && state.trainingCycles[0].stage === 2")
             click(scenario, "#forge-cycle [data-fc=activate]")
+            click(scenario, "#forge-cycle [data-cb=jump][data-value='0']")
             val session = js(scenario, """
                 ForgeCycleModel.sessions(state.trainingCycles[0]).find(item =>
-                  item.week===0 && item.day.name==='Луч').key
+                  item.week===0 && item.day.rows.some(row=>row.unit==='seconds')).key
             """.trimIndent()).trim('"')
             click(scenario, "#forge-cycle .fc-card [data-fc=session-start][data-session='$session']")
             waitFor(scenario, "state.active?.trainingCycle?.dayName === 'Луч'")

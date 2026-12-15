@@ -1,11 +1,24 @@
 <resources>
-    <style name="AppTheme.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="AppTheme.Base" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/forge_window</item>
+        <item name="android:colorBackground">@color/forge_window</item>
+        <item name="android:colorBackgroundFloating">@color/forge_surface</item>
+        <item name="android:textColorPrimary">@color/forge_text</item>
+        <item name="android:textColorSecondary">@color/forge_secondary</item>
+        <item name="android:alertDialogTheme">@style/AppTheme.Dialog</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#0b1016</item>
-        <item name="android:navigationBarColor">#0b1016</item>
-        <item name="android:colorAccent">#D1FF63</item>
+        <item name="android:statusBarColor">@color/forge_window</item>
+        <item name="android:navigationBarColor">@color/forge_window</item>
+        <item name="android:colorAccent">@color/forge_accent</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
     <style name="AppTheme" parent="AppTheme.Base" />
+    <style name="AppTheme.Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/forge_accent</item>
+        <item name="android:colorBackground">@color/forge_surface</item>
+        <item name="android:colorBackgroundFloating">@color/forge_surface</item>
+        <item name="android:textColorPrimary">@color/forge_text</item>
+        <item name="android:textColorSecondary">@color/forge_secondary</item>
+    </style>
 </resources>

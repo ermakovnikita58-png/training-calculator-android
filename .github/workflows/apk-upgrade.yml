@@ -8,13 +8,45 @@ on:
       - 'gradle/**'
       - '.github/workflows/apk-upgrade.yml'
       - 'scripts/android-upgrade-test.sh'
+      - 'scripts/ci-maven-mirror.gradle'
 permissions:
   contents: read
   actions: read
 env:
   FORGE_GOOGLE_WEB_CLIENT_ID: ${{ vars.FORGE_GOOGLE_WEB_CLIENT_ID }}
 jobs:
+  candidate:
+    name: Build candidate and instrumentation once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble and identify the test pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./gradlew -I scripts/ci-maven-mirror.gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          mkdir upgrade-input
+          cp app/build/outputs/apk/debug/app-debug.apk upgrade-input/candidate.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk upgrade-input/instrumentation.apk
+          git rev-parse HEAD > upgrade-input/commit.txt
+          (cd upgrade-input && sha256sum candidate.apk instrumentation.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-upgrade-input
+          path: upgrade-input/
+          if-no-files-found: error
   upgrade:
+    needs: candidate
     name: Android upgrade from ${{ matrix.version }} (API ${{ matrix.api }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -71,6 +103,20 @@ jobs:
             ci_artifact: '14720856956'
             ci_run: '44938004656'
             digest: '7c44729a963aa79be583ce5a3db2fd715a231a2814783cdcb6d0b4ae064cf9b5'
+          - version: '11.6.0'
+            version_code: '31'
+            commit: a18091b7aa2480aa60c1dffb5944080de366324d
+            api: 36
+            ci_artifact: '16750879634'
+            ci_run: '49287491237'
+            digest: 'c57924f598297a3506ec54e21db57d6058c5c23cf9f6ed2817a4a8a81eb77a0c'
+          - version: '11.6.1'
+            version_code: '32'
+            commit: 12dd9fa796e2281a00ee1fd022d2d0909bc03ebd
+            api: 36
+            ci_artifact: '16902353712'
+            ci_run: '49584894687'
+            digest: '62026e32bdc63d4577e304310df2e6db27c9935de5470d3996e3b4b14224bab1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +128,10 @@ jobs:
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-upgrade-input
+          path: ${{ runner.temp }}/forge-upgrade
       - name: Prepare and sign the baseline and candidate with the same runner key
         shell: bash
         env:
@@ -95,11 +145,14 @@ jobs:
         run: |
           set -euo pipefail
           gradle_build() {
-            if bash ./gradlew "$@" --no-daemon; then return 0; fi
+            local mirror="$GITHUB_WORKSPACE/scripts/ci-maven-mirror.gradle"
+            if bash ./gradlew -I "$mirror" "$@" --no-daemon; then return 0; fi
             sleep 8
-            bash ./gradlew "$@" --refresh-dependencies --no-daemon
+            bash ./gradlew -I "$mirror" "$@" --refresh-dependencies --no-daemon
           }
-          gradle_build :app:assembleDebug :app:assembleDebugAndroidTest
+          bundle="$RUNNER_TEMP/forge-upgrade"
+          [[ "$(cat "$bundle/commit.txt")" == "$(git rev-parse HEAD)" ]]
+          (cd "$bundle" && sha256sum -c SHA256SUMS)
           mkdir -p test-results
           printf '%s\n' "$BASE_SHA" > test-results/baseline-commit.txt
           git rev-parse HEAD > test-results/candidate-commit.txt
@@ -136,8 +189,8 @@ jobs:
             "$signer" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --ks-key-alias emulator --out "$2" "$1"
           }
           sign_for_emulator "$original" "$baseline"
-          sign_for_emulator app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/forge-candidate.apk"
-          sign_for_emulator app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/forge-instrumentation.apk"
+          sign_for_emulator "$bundle/candidate.apk" "$RUNNER_TEMP/forge-candidate.apk"
+          sign_for_emulator "$bundle/instrumentation.apk" "$RUNNER_TEMP/forge-instrumentation.apk"
           cat test-results/baseline-origin.txt
       - name: Enable emulator hardware acceleration
         run: |
@@ -146,9 +199,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Prepare emulator SDK with download retries
         shell: bash
+        env:
+          BASE_VERSION_CODE: ${{ matrix.version_code }}
         run: |
+          packages=(libpulse0)
+          if [[ "$BASE_VERSION_CODE" == 31 ]]; then packages+=(ffmpeg); fi
           sudo apt-get update -q
-          sudo apt-get install -y libpulse0
+          sudo apt-get install -y "${packages[@]}"
           for delay in 0 5 15; do
             sleep "$delay"
             if sdkmanager "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64" && "$ANDROID_HOME/emulator/emulator" -version; then exit 0; fi

@@ -102,6 +102,7 @@
       if (result.kind === 'preferences') {
         if (Number.isFinite(result.textScale) && result.textScale >= .5 && result.textScale <= 3) {
           document.documentElement.style.setProperty('--forge-native-text-scale', result.textScale);
+          document.documentElement.classList.toggle('forge-large-text', result.textScale >= 1.3);
         }
         if (typeof result.keyboardVisible === 'boolean') window.ForgeViewport?.keyboard(result.keyboardVisible);
         card.querySelector('#forge-device-permissions').textContent = 'Камера: ' + (result.camera ? 'разрешена' : 'разрешение не выдано');

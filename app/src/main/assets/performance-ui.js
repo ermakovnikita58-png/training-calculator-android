@@ -93,7 +93,7 @@
   function initNutrition(){
     if($('fp-nutrition-date'))return;
     $('nutrition').innerHTML=`${heading('Ежедневное восстановление','Питание.','Всё, что ты записал. Без догадок о пропущенных приёмах пищи.')}
-      <div class="fp-datebar">${button('dateShift','',[-1],'','back').replace('type="button"','type="button" aria-label="Предыдущий день"')}<label class="fp-sr" for="fp-nutrition-date">День питания</label><input id="fp-nutrition-date" type="date" max="${today()}" aria-label="День питания">${button('dateShift','',[1],'','arrow').replace('type="button"','type="button" aria-label="Следующий день"')}</div>
+      <div class="fp-datebar">${button('dateShift','',[-1],'','back').replace('type="button"','type="button" aria-label="Предыдущий день"')}<label class="fp-sr" for="fp-nutrition-date">День питания</label><input id="fp-nutrition-date" type="date" required max="${today()}" aria-label="День питания">${button('dateShift','',[1],'','arrow').replace('type="button"','type="button" aria-label="Следующий день"')}</div>
       <div class="fp-card"><div class="fp-summary-row"><span class="fp-label" id="fp-nutrition-period">Сегодня</span>${button('coach','Настроить цель',[],'quiet')}</div><div class="fp-calories"><span id="caloriesEaten">0</span> <small>ккал</small></div><div class="fp-caption">Текущая цель: <span id="calorieGoal">0</span> ккал</div><p id="fp-calorie-remaining" class="fp-caption"></p><div class="progressbar" style="margin-top:16px"><span id="calorieBar"></span></div><div class="fp-macros">${[['protein','Белки'],['fat','Жиры'],['carb','Углеводы']].map(([id,name])=>`<div><div class="fp-macro-label"><span>${name}</span><b id="${id}Val"></b></div><div class="macro"><span id="${id}Bar"></span></div></div>`).join('')}</div></div>
       <div class="fp-actions"><button type="button" class="fp-btn primary" data-quick-food="open">Быстро добавить</button>${button('food','Добавить еду',[],'','plus')}${button('favorites','Избранное',[],'','book')}</div><div data-quick-food-undo hidden></div>
       <button id="nc-entry" class="nc-entry" data-fp-action="coach"><span class="fp-eyebrow">Nutrition Coach</span><br>Персональная цель — по шагам →</button>
@@ -104,7 +104,7 @@
   }
   const baseNutrition=renderNutrition;
   renderNutrition=function(){
-    initNutrition();baseNutrition();const t=foodTotals(prefs.date);$('fp-nutrition-date').value=prefs.date;
+    initNutrition();baseNutrition();const t=foodTotals(prefs.date);$('fp-nutrition-date').max=today();$('fp-nutrition-date').value=prefs.date;window.ForgeCalendar?.refresh($('fp-nutrition-date'));
     $('caloriesEaten').textContent=fmt(t.cal);$('fp-nutrition-period').textContent=prefs.date===today()?'Сегодня':label(prefs.date)+' · история';
     $('calorieBar').style.width=Math.min(100,t.cal/Math.max(1,state.goals.calories)*100)+'%';
     $('fp-calorie-remaining').textContent=prefs.date===today()?t.cal<=state.goals.calories?`До цели ${fmt(state.goals.calories-t.cal)} ккал`:`Выше цели на ${fmt(t.cal-state.goals.calories)} ккал`:'Сравнение с текущей целью; историческая цель могла отличаться.';

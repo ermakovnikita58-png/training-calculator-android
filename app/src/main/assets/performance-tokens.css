@@ -1,8 +1,9 @@
 :root {
-  color-scheme: dark;
-  --fp-bg:#0b1016;--fp-surface:#172019;--fp-raised:#202c23;--fp-sunken:#101912;
-  --fp-primary:#d1ff63;--fp-on-primary:#14200b;--fp-text:#eff5e9;--fp-secondary:#9ba99b;
-  --fp-line:#334238;--fp-error:#f37c79;--fp-warning:#f0af68;--fp-info:#b1d3c3;
+  color-scheme: only dark;
+  --fp-bg:#0d1510;--fp-surface:#18291e;--fp-raised:#22372b;--fp-sunken:#101c14;
+  --fp-primary:#c7f36b;--fp-on-primary:#12200c;--fp-text:#edf5eb;--fp-secondary:#acbdb0;
+  --fp-line:#34483a;--fp-control-line:#536b59;--fp-backdrop:#060c08cc;--fp-error:#f37c79;--fp-warning:#f0af68;--fp-info:#b1d3c3;
+  --fp-bar:#557b4c;--fp-bar-strong:#8eb960;--fp-bar-off:#4f6b62;--fp-bar-taper:#74998a;
   --fp-s1:4px;--fp-s2:8px;--fp-s3:12px;--fp-s4:16px;--fp-s6:24px;--fp-s8:32px;
   --fp-r1:12px;--fp-r2:16px;--fp-r3:24px;
   --fp-font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;

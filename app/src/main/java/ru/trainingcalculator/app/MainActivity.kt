@@ -1,6 +1,7 @@
 package ru.trainingcalculator.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -25,7 +28,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import android.graphics.Color
+import android.widget.EditText
+import androidx.webkit.WebSettingsCompat
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 
@@ -44,6 +48,7 @@ class MainActivity : ComponentActivity() {
         val history = webView.copyBackForwardList()
         return history.currentIndex > 0 && history.getItemAtIndex(history.currentIndex - 1)?.url?.substringBefore('#') != webView.url?.substringBefore('#')
     }
+    private var webDialog: AlertDialog? = null
     private lateinit var webView: WebView
     private val assetHost = "https://appassets.androidplatform.net"
     private lateinit var assetLoader: WebViewAssetLoader
@@ -174,10 +179,18 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         assetLoader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         webView = WebView(this)
-        val container = FrameLayout(this)
+        val surfaceColor = getColor(R.color.forge_window)
+        val container = FrameLayout(this).apply { setBackgroundColor(surfaceColor) }
+        webView.setBackgroundColor(surfaceColor)
         container.addView(webView, FrameLayout.LayoutParams(-1, -1))
         setContentView(container)
-        webView.setBackgroundColor(Color.rgb(11, 16, 22))
+        WindowCompat.getInsetsController(window, container).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, false)
+        }
         ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -236,6 +249,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean =
+                showWebDialog(message, result, alert = true)
+
+            override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean =
+                showWebDialog(message, result)
+
+            override fun onJsPrompt(
+                view: WebView, url: String, message: String, defaultValue: String, result: JsPromptResult
+            ): Boolean = showWebDialog(message, result, defaultValue)
+
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean {
                 if (pendingBytes != null) { callback?.onReceiveValue(null); return true }
                 chooserCallback?.onReceiveValue(null); chooserCallback = callback
@@ -256,6 +279,42 @@ class MainActivity : ComponentActivity() {
         }
         webView.loadUrl(assetHost + "/assets/index.html")
         if (savedInstanceState == null) AnalyticsService.event(this, "app_opened")
+    }
+
+    private fun showWebDialog(
+        message: String, result: JsResult, initialValue: String? = null, alert: Boolean = false
+    ): Boolean {
+        webDialog?.dismiss()
+        val editor = initialValue?.let { value ->
+            EditText(this).apply { setText(value); selectAll(); setSingleLine(true) }
+        }
+        var accepted = false
+        val builder = AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+            .setTitle(applicationInfo.loadLabel(packageManager))
+            .setMessage(message)
+            .setPositiveButton(R.string.forge_dialog_confirm) { _, _ ->
+                accepted = true
+                if (result is JsPromptResult) result.confirm(editor?.text?.toString().orEmpty())
+                else result.confirm()
+            }
+        if (!alert) builder.setNegativeButton(R.string.forge_dialog_cancel, null)
+        if (editor != null) {
+            val horizontalPadding = (24 * resources.displayMetrics.density).toInt()
+            builder.setView(FrameLayout(this).apply {
+                setPadding(horizontalPadding, 0, horizontalPadding, 0)
+                addView(editor, FrameLayout.LayoutParams(-1, -2))
+            })
+        }
+        webDialog = builder.create().apply {
+            setOnDismissListener {
+                if (!accepted) {
+                    if (alert) result.confirm() else result.cancel()
+                }
+                if (webDialog === this) webDialog = null
+            }
+            show()
+        }
+        return true
     }
 
     override fun onResume() {
@@ -467,6 +526,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        webDialog?.dismiss()
         storageWorker.shutdown()
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()

@@ -13,6 +13,9 @@ cleanup() {
   timeout 15 adb logcat -d -t 2500 > test-results/emulator-logcat.txt
   timeout 15 adb exec-out screencap -p > test-results/emulator-screen.png
   timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/ux-v2 test-results/android-ux-v2
+  if [[ "$BASE_VERSION_CODE" == 31 || "$BASE_VERSION_CODE" == 32 ]]; then
+    timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/cycle-theme/. test-results/android-cycle-theme
+  fi
   ps -eo pid,ppid,%cpu,%mem,rss,args > test-results/runner-processes.txt
   df -h > test-results/runner-disk.txt
   sudo dmesg -T | tail -80 > test-results/runner-kernel.txt
@@ -23,9 +26,16 @@ app=ru.trainingcalculator.app
 runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 # Let the Google APIs image finish its first launcher initialization before
 # taking it offline. This is emulator setup, not an app permission change.
-adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+for attempt in {1..5}; do
+  if timeout 20 adb wait-for-device &&
+     adb shell input keyevent KEYCODE_WAKEUP &&
+     adb shell wm dismiss-keyguard &&
+     timeout 25 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME; then
+    break
+  fi
+  if [[ "$attempt" == 5 ]]; then exit 1; fi
+  sleep 3
+done
 sleep 15
 
 instrument() {
@@ -34,6 +44,34 @@ instrument() {
   printf 'Instrumentation stage %s at %s\n' "$name" "$(date -Iseconds)"
   timeout 360 adb shell am instrument -w -r "$@" "$runner" | tee "test-results/$name.txt"
   grep -Eq '^OK \([1-9][0-9]* tests?\)' "test-results/$name.txt"
+}
+
+record_cold_start() {
+  local remote=/sdcard/forge-cold-start.mp4
+  adb shell am force-stop "$app"
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+  adb shell screenrecord --time-limit 6 --bit-rate 1500000 "$remote" &
+  local recorder=$!
+  sleep 1
+  adb shell am start -W -n "$app/.MainActivity" | tee test-results/cold-start.txt
+  wait "$recorder"
+  adb pull "$remote" test-results/android-cycle-theme/after-cold-start.mp4
+  # The center crop excludes the status/navigation areas and the launcher search bar.
+  ffmpeg -v error -i test-results/android-cycle-theme/after-cold-start.mp4 \
+    -vf "fps=30,crop=iw/2:ih/3:iw/4:ih/3,scale=32:32" -pix_fmt rgb24 -f rawvideo test-results/cold-start.rgb
+  python3 - <<'PY'
+from pathlib import Path
+pixels = Path('test-results/cold-start.rgb').read_bytes()
+frame_bytes = 32 * 32 * 3
+assert len(pixels) >= 30 * frame_bytes and len(pixels) % frame_bytes == 0
+brightest = 0.0
+for start in range(0, len(pixels), frame_bytes):
+    frame = pixels[start:start+frame_bytes]
+    white = sum(min(r,g,b) >= 235 for r,g,b in zip(frame[0::3], frame[1::3], frame[2::3]))
+    brightest = max(brightest, white / (32 * 32))
+print(f'Cold launch: frames={len(pixels)//frame_bytes}; highest near-white share in center={brightest:.3f}')
+assert brightest < 0.5
+PY
 }
 
 baseline="$RUNNER_TEMP/forge-baseline.apk"
@@ -46,7 +84,21 @@ sha256sum "$baseline" "$candidate" > test-results/apk-SHA256SUMS
 adb shell getprop ro.build.version.sdk | tee test-results/android-api.txt
 timeout 120 adb install --no-incremental "$baseline"
 timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  adb shell cmd uimode night no
+  adb shell settings put secure show_ime_with_hard_keyboard 1
+  instrument cycle-theme-before -e forgeCycleTheme before -e class "$app.CycleAppearanceTest#baselinePickerAndMenus"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+  # The screenshots used a separate diary. Start the synthetic upgrade fixture in a clean emulator.
+  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  adb shell pm clear "$app"
+fi
 instrument upgrade-seed -e forgeUpgrade seed -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#seedPreviousVersion"
+if [[ "$BASE_VERSION_CODE" == 32 ]]; then
+  adb shell cmd uimode night no
+  instrument classic-before -e forgeCycleTheme classic-before -e class "$app.CycleAppearanceTest#savedClassicPlanBeforeUpgrade"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+fi
 adb shell am force-stop "$app"
 timeout 120 adb install --no-incremental -r "$candidate"
 adb shell cmd connectivity airplane-mode enable
@@ -58,11 +110,17 @@ for attempt in {1..20}; do
   sleep 1
 done
 grep -q '^Active default network: none' test-results/emulator-connectivity.txt
-instrument upgrade-verify -e forgeUpgrade verify -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
+if [[ "$BASE_VERSION_CODE" == 32 ]]; then
+  instrument classic-after -e forgeCycleTheme classic-after -e class "$app.CycleAppearanceTest#savedClassicPlanAfterUpgrade"
+fi
+instrument upgrade-verify -e forgeUpgrade verify -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
 adb shell am force-stop "$app"
-instrument offline-relaunch -e forgeUpgrade verify -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
+instrument offline-relaunch -e forgeUpgrade verify -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
 if [[ "$BASE_VERSION_CODE" == 26 || "$BASE_VERSION_CODE" == 27 ]]; then exit 0; fi
 adb shell settings put secure show_ime_with_hard_keyboard 1
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  record_cold_start | tee test-results/cold-start-frames.txt
+fi
 instrument offline-device -e notClass "$app.UpgradePersistenceTest"
 adb pull "/sdcard/Android/data/$app/files/ux-v2" test-results/android-ux-v2
 adb shell settings put system font_scale 1.5
@@ -83,4 +141,13 @@ done
 if ! instrument gesture-back -e forgeBackInput gesture -e class "$app.NavigationBackTest#systemBackClosesCardThenReturnsThroughPages"; then
   adb shell dumpsys activity service com.android.systemui/.SystemUIService > test-results/gesture-systemui.txt
   exit 1
+fi
+
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  # Capture with a dedicated draft after the general navigation and upgrade regressions.
+  instrument cycle-theme-after -e forgeCycleTheme after -e class "$app.CycleAppearanceTest#appThemeCalendarAndKeyboard"
+  instrument cycle-theme-gesture -e forgeCycleTheme gesture -e class "$app.CycleAppearanceTest#calendarDismissesWithAndroidGesture"
+  adb shell settings put system font_scale 1.5
+  adb shell am force-stop "$app"
+  instrument cycle-theme-scale -e forgeCycleTheme scale -e class "$app.CycleAppearanceTest#enlargedCalendarAndWeekGrid"
 fi
