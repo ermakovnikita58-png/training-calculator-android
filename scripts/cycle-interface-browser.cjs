@@ -5,6 +5,7 @@ const { chromium, openPage, scene } = require('./ux-v2-fixture.cjs');
 
 const assets = path.resolve('app/src/main/assets');
 const baseline = process.env.FORGE_THEME_BASELINE_ASSETS;
+const classicBaseline = process.env.FORGE_CLASSIC_BASELINE_ASSETS;
 const evidence = path.resolve(process.env.FORGE_THEME_SHOTS || 'test-results/cycle-theme');
 const referenceTime = new Date('2026-12-16T12:00:00Z');
 
@@ -41,6 +42,35 @@ async function seed(page) {
     forgeCommitDiary({...state,active:null,programs:[program,...state.programs.filter(p=>p.id!==program.id)],trainingCycles:[cycle],workouts:[old]});
     renderAll();
     return old;
+  });
+}
+
+async function seedClassic(page) {
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
+  return page.evaluate(() => {
+    const model = ForgeCycleModel;
+    const programs = [
+      {id:'qa-luch',name:'Луч',days:[{day:'ПН',name:'Луч',exercises:['Подъём на луч']}]},
+      {id:'qa-bok',name:'Бок',days:[{day:'ЧТ',name:'Бок',exercises:['Удержание на бок'],
+        exerciseConfig:{'Удержание на бок':{unit:'seconds',seconds:20,weight:15}}}]}
+    ];
+    const cycle = model.createCycle(programs,'2026-12-14','qa-classic','2027-04-16','general');
+    cycle.status = 'active';
+    cycle.stage = 2;
+    cycle.competition = '2027-04-17';
+    cycle.weeks[7].kind = cycle.weeks[15].kind = 'deload';
+    cycle.weeks[16].kind = cycle.weeks[17].kind = 'taper';
+    const [lift,hold] = cycle.days.map(day=>day.rows[0]);
+    lift.selected = hold.selected = true;
+    cycle.bases[lift.group] = {type:'trainingMax',source:'known',date:'2026-12-13',value:25};
+    cycle.bases[hold.group] = model.holdBasis('known','2026-12-13',15,20);
+    cycle.weeks[0].loads[lift.id] = {sets:3,reps:15,percent:55};
+    const snapshot = model.snapshot(cycle,model.sessions(cycle)[0]);
+    const workout = {id:'qa-classic-done',name:'Луч',date:snapshot.date,start:12345,duration:25,
+      trainingCycle:snapshot,sets:[{exercise:lift.name,cycleRowId:lift.id,weight:snapshot.rows[0].weight,reps:15,done:true}]};
+    forgeCommitDiary({...state,active:null,programs,trainingCycles:[cycle],workouts:[workout]});
+    renderAll();
+    return {cycle,workouts:state.workouts,programs};
   });
 }
 
@@ -157,6 +187,99 @@ async function editing(browser,width,large=false) {
   } finally { await context.close(); }
 }
 
+async function classicEditing(browser,width,large=false) {
+  const {page,context,errors} = await openPage(browser,{width,height:844},assets);
+  const screens = width===390 && !large;
+  const button = name => box(page).locator(`[data-fc="${name}"]`).first();
+  const tile = index => box(page).locator(`[data-fc="classic-week"][data-index="${index}"]`);
+  const stored = () => page.evaluate(() => ({
+    cycle:state.trainingCycles[0],workouts:state.workouts,programs:state.programs
+  }));
+  try {
+    page.removeAllListeners('dialog');
+    if (large) await page.evaluate(()=>{
+      document.documentElement.style.fontSize='150%';
+      document.documentElement.classList.add('forge-large-text');
+    });
+    const before = await seedClassic(page);
+    await goPlan(page);
+    await page.locator('#plan [data-fc="open-id"][data-cycle="qa-classic"]').click();
+    await box(page).getByRole('heading',{name:'Луч + Бок',exact:true}).waitFor();
+    assert.deepEqual(await box(page).locator('.cb-block h3').allTextContents(),['Блок 1','Блок 2','Подводка']);
+    assert.equal(await box(page).locator('.cb-bar').count(),18);
+    const firstBar = await act(page,'jump').textContent();
+    assert.match(firstBar,/55–65%/);
+    assert.equal(await box(page).locator('[name="week"],.fc-settings').count(),0);
+    assert.deepEqual(await stored(),before);
+    await checkGeometry(page,`сохранённый классический цикл ${width}`);
+    if (screens) await shot(page,'classic-after-overview-390');
+
+    await act(page,'edit').click();
+    assert.equal(await field(page,'name').inputValue(),'Луч + Бок');
+    assert.equal(await field(page,'competition').inputValue(),'2027-04-17');
+    if (screens) await shot(page,'classic-after-setup-390');
+    await checkGeometry(page,`параметры классического цикла ${width}`);
+    await button('classic-next').click();
+    assert.equal(await box(page).locator('.cb-week').count(),8);
+    assert.equal(await field(page,'percent').inputValue(),'55');
+    assert.equal(await field(page,'percent').isDisabled(),true);
+    const columns = await box(page).locator('.cb-week-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    assert.equal(columns,large ? 2 : width<346 ? 3 : 4);
+    await page.evaluate(()=>f6HandleAndroidBack());
+    assert.equal(await field(page,'competition').inputValue(),'2027-04-17');
+    await page.evaluate(()=>f6HandleAndroidBack());
+
+    await box(page).locator('[data-cb="jump"][data-value="1"]').click();
+    assert.match(await box(page).innerText(),/Подъём на луч/);
+    assert.match(await box(page).innerText(),/20 с/);
+    assert.equal(await box(page).locator('[data-load-field]').count(),0);
+    await act(page,'plan').click();
+    await field(page,'percent').fill('60');
+    assert.equal(await box(page).locator('[data-week-result]').innerText(),'24 кг');
+    assert.match(await box(page).locator('.cb-real-load').innerText(),/25 кг → 15 кг до округления → 15 кг/);
+    await tile(2).click();
+    await tile(1).click();
+    assert.equal(await field(page,'percent').inputValue(),'60');
+    await field(page,'classic-row').selectOption('e1');
+    assert.equal(await field(page,'seconds').inputValue(),'20');
+    assert.equal(await field(page,'reps').count(),0);
+    await field(page,'classic-row').selectOption('e0');
+    await checkGeometry(page,`нагрузка классического цикла ${width}`);
+    if (screens) await shot(page,'classic-after-load-390');
+    assert.deepEqual(await stored(),before);
+    page.once('dialog',confirmation=>confirmation.dismiss());
+    await button('classic-save').click();
+    assert.deepEqual(await stored(),before);
+    page.once('dialog',confirmation=>confirmation.accept());
+    await button('classic-save').click();
+    const expected = structuredClone(before);
+    expected.cycle.weeks[1].loads.e0 = {percent:60};
+    assert.deepEqual(await stored(),expected);
+    await page.evaluate(()=>f6HandleAndroidBack());
+    assert.equal(await act(page,'jump').textContent(),firstBar);
+    await context.setOffline(true);
+    await page.reload();
+    await box(page).getByRole('heading',{name:'Луч + Бок',exact:true}).waitFor();
+    assert.deepEqual(await stored(),expected);
+    await box(page).locator('.cb-advanced summary').click();
+    await button('classic-open').click();
+    assert.equal(await box(page).locator('[name="week"] option').count(),18);
+    assert.deepEqual(errors,[]);
+    console.log(`PASS classic saved plan · ${width}px${large?' · 150%':''} · graph, future-only load, hold, classic and offline reopen`);
+  } finally { await context.close(); }
+}
+
+async function beforeClassic(browser) {
+  const {page,context} = await openPage(browser,{width:390,height:844},path.resolve(classicBaseline));
+  try {
+    await seedClassic(page);
+    await goPlan(page);
+    await page.locator('#plan [data-fc="open-id"][data-cycle="qa-classic"]').click();
+    await box(page).getByRole('heading',{name:'План по неделям',exact:true}).waitFor();
+    await shot(page,'classic-before-390');
+  } finally { await context.close(); }
+}
+
 async function calendars(browser) {
   const {page,context,errors}=await openPage(browser,{width:390,height:844},assets);
   try {
@@ -234,8 +357,11 @@ async function calendars(browser) {
   const browser = await chromium.launch({executablePath:process.env.FORGE_CHROMIUM});
   try {
     if (baseline) await before(browser);
+    if (classicBaseline) await beforeClassic(browser);
     for (const width of [320,360,390,412]) await editing(browser,width);
     await editing(browser,390,true);
+    for (const width of [320,360,390,412]) await classicEditing(browser,width);
+    await classicEditing(browser,390,true);
     await calendars(browser);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

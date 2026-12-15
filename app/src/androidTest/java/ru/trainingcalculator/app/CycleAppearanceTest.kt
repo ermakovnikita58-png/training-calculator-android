@@ -139,6 +139,10 @@ class CycleAppearanceTest {
         """.trimIndent())
         click(scenario,".tabbar [data-page=plan]")
         click(scenario,"#plan [data-fc=open-id][data-cycle=theme-classic]")
+        if (js(scenario,"!!document.querySelector('#forge-cycle [data-fc=classic-open]')") == "true") {
+            click(scenario,"#forge-cycle .cb-advanced summary")
+            click(scenario,"#forge-cycle [data-fc=classic-open]")
+        }
         click(scenario,"#fc-body .fc-settings summary")
     }
 
@@ -291,6 +295,49 @@ class CycleAppearanceTest {
             assertEquals("2",js(scenario,"getComputedStyle(document.querySelector('.cb-week-grid')).gridTemplateColumns.split(' ').length"))
             captureWeb(scenario,"after-weeks-150")
             js(scenario,"ForgeCycles.close();localStorage.removeItem('forge_cycle_builder_v2');true")
+        }
+    }
+
+    @Test fun savedClassicPlanBeforeUpgrade() {
+        assumeTrue(args.getString("forgeCycleTheme") == "classic-before")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            js(scenario,"ForgeCycles.close();showPage('home');true")
+            click(scenario,".tabbar [data-page=plan]")
+            click(scenario,"#plan [data-fc=open-id][data-cycle=old-cycle]")
+            waitFor(scenario,"document.querySelector('#fc-heading').textContent==='План по неделям'")
+            waitFor(scenario,"document.querySelector('#forge-cycle select[name=week]').options.length===18")
+            captureWeb(scenario,"classic-plan-before")
+        }
+    }
+
+    @Test fun savedClassicPlanAfterUpgrade() {
+        assumeTrue(args.getString("forgeCycleTheme") == "classic-after")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            waitFor(scenario,"ForgeCycles.isOpen() && document.querySelectorAll('.cb-bar').length===18")
+            assertEquals("true", js(scenario,"document.querySelector('.cb-overview-hero h1').textContent==='Луч + Бок'"))
+            assertEquals("true", js(scenario,"localStorage.getItem('forge_cycle_open_v1')==='old-cycle'"))
+            captureWeb(scenario,"classic-plan-after")
+            click(scenario,"#forge-cycle [data-cb=jump][data-value='0']")
+            waitFor(scenario,"document.querySelector('#fc-heading').textContent==='Неделя 1'")
+            back()
+            waitFor(scenario,"document.querySelectorAll('.cb-bar').length===18")
+            click(scenario,"#forge-cycle [data-cb=edit]")
+            waitFor(scenario,"document.querySelector('#forge-cycle [name=competition]').value==='2027-04-17'")
+            captureWeb(scenario,"classic-setup-after")
+            click(scenario,"#forge-cycle [data-fc=classic-next]")
+            waitFor(scenario,"document.querySelectorAll('.cb-week').length===8")
+            captureWeb(scenario,"classic-load-after")
+            back()
+            waitFor(scenario,"!!document.querySelector('#forge-cycle [data-fc=classic-next]')")
+            back()
+            waitFor(scenario,"document.querySelectorAll('.cb-bar').length===18")
+            back()
+            waitFor(scenario,"!ForgeCycles.isOpen() && !localStorage.getItem('forge_cycle_open_v1')")
+            scenario.recreate()
+            ready(scenario)
+            waitFor(scenario,"!ForgeCycles.isOpen()")
         }
     }
 }

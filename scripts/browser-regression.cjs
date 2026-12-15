@@ -130,6 +130,7 @@ async function checkCycle(page) {
  await shot('week-plan');
  await fc.locator('[name="week"]').selectOption('0');
  await action('activate').click();
+ await fc.locator('[data-cb="jump"][data-value="0"]').click();
  const card=fc.locator('.fc-card').filter({has:page.getByRole('heading',{name:'Луч',exact:true})});
  await action('session-start',card).click();
  assert.equal(await page.locator('#workout').isVisible(),true);
@@ -225,6 +226,8 @@ async function checkFlexibleCycle(page) {
  // The first completed session supplies the comparable history. The next two
  // use the same initial load and reps to exercise decline and acceptance.
  for(const [week, answer] of [null,'adjust-no','adjust-yes'].entries()){
+  await fc.getByText('Дополнительно',{exact:true}).click();
+  await action('classic-open').click();
   await fc.locator('[name="week"]').selectOption(String(week));
   await fc.locator('[data-load-field][name="reps"]').fill('8');
   await fc.locator('[data-load-field][name="reps"]').dispatchEvent('change');

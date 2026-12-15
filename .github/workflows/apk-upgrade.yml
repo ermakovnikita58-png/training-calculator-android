@@ -110,6 +110,13 @@ jobs:
             ci_artifact: '16750879634'
             ci_run: '49287491237'
             digest: 'c57924f598297a3506ec54e21db57d6058c5c23cf9f6ed2817a4a8a81eb77a0c'
+          - version: '11.6.1'
+            version_code: '32'
+            commit: 12dd9fa796e2281a00ee1fd022d2d0909bc03ebd
+            api: 36
+            ci_artifact: '16902353712'
+            ci_run: '49584894687'
+            digest: '62026e32bdc63d4577e304310df2e6db27c9935de5470d3996e3b4b14224bab1'
     steps:
       - uses: actions/checkout@v4
         with:
