@@ -1,0 +1,140 @@
+/* Shared surfaces, controls and calendar. */
+html { color-scheme: only dark; background: var(--fp-bg); }
+body { accent-color: var(--fp-primary); }
+body :is(.fp-card,.n8-surface,.fc-card,.food-catalog-card,.modal,.n9-modalbox,.nc-card,.z72list,.y8card,.x7card) {
+  background: var(--fp-surface);
+  color: var(--fp-text);
+  border-color: var(--fp-line);
+  border-radius: var(--fp-r2);
+}
+body .n8-overlay, body .n9-modal:not(.fp-sheet), body :is(#x7BrowserBack,#x7DetailBack,#y8DetailBack,#f5EditBack) {
+  background-color: var(--fp-bg);
+}
+body :is(.modalhead,.n8-overlay-head,.n9-modalhead,.x7headrow,.y8headrow) {
+  color: var(--fp-text);
+  border-color: var(--fp-line);
+}
+body :is(.modalhead h3,.n8-overlay-head b,.n9-modalhead b,.fc-header h2) {
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+body :is(.field,.fc-field,.fp-field,.n8-field,.n9-field,.nc-field,.f5-filtergrid,.n10-cloud-field)
+  :is(input:not([type="checkbox"],[type="radio"],[type="file"],[type="range"],[type="color"]),select,textarea),
+body :is(.fc-dialog,.forge-calendar,.n8-setgrid,.fp-datebar,.fp-select,.n8-overlay,.n9-modal)
+  :is(select, input:not([type="checkbox"],[type="radio"],[type="file"],[type="range"],[type="color"]),textarea),
+body .forge-date-trigger {
+  color-scheme: dark;
+  background-color: var(--fp-sunken);
+  color: var(--fp-text);
+  border: 1px solid var(--fp-control-line);
+  border-radius: var(--fp-r1);
+}
+body select :is(option,optgroup) {
+  background-color: var(--fp-surface);
+  color: var(--fp-text);
+}
+body :is(input,textarea)::placeholder { color: var(--fp-secondary); opacity: 1; }
+body :is(.btn.primary,.fp-btn.primary,.n8-btn.n8-primary,.nc-primary,.n10-cloud-btn.primary) {
+  color: var(--fp-on-primary);
+  background: var(--fp-primary);
+  border-color: var(--fp-primary);
+  box-shadow: none;
+}
+body :is(.btn.secondary,.fp-btn:not(.primary),.n8-btn:not(.n8-primary),.nc-secondary,.f5-iconbutton,.y8ibtn) {
+  color: var(--fp-text);
+  background: var(--fp-raised);
+  border-color: var(--fp-line);
+}
+body :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--fp-primary);
+  outline-offset: 2px;
+}
+body :is(button,input,select,textarea):disabled { opacity: .48; cursor: default; }
+body :is(.fp-error,.nc-error,.forge-import-error,.fc-warning) { color: var(--fp-warning); }
+body :is(.n8-blank,.fp-empty,.forge-empty,.z72empty) { color: var(--fp-secondary); }
+body :is(.toast,.n8-toast) {
+  background: var(--fp-raised);
+  color: var(--fp-text);
+  border: 1px solid var(--fp-line);
+}
+body .forge-date-input {
+  position: absolute;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  min-block-size: 0 !important;
+  min-inline-size: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+.forge-date-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--fp-control-height);
+  padding: .36rem .63rem;
+  font: inherit;
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.forge-date-trigger span { min-width: 0; overflow-wrap: anywhere; }
+.forge-date-trigger svg { flex: 0 0 1.1rem; width: 1.1rem; color: var(--fp-secondary); }
+.forge-calendar {
+  box-sizing: border-box;
+  width: min(390px, calc(100% - 20px));
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+  border-radius: var(--fp-r3);
+  border: 1px solid var(--fp-line);
+  padding: 0;
+  color: var(--fp-text);
+  background: var(--fp-surface);
+  box-shadow: var(--fp-shadow);
+  overscroll-behavior: contain;
+}
+.forge-calendar::backdrop { background: var(--fp-backdrop); }
+body:has(.forge-calendar[open]) { overflow: hidden; }
+.forge-calendar-content { display: grid; padding: clamp(10px, 3vw, 18px); gap: .55rem; }
+.forge-calendar h2 { margin: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.forge-calendar-month {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: .3rem;
+  text-align: center;
+}
+.forge-calendar-month strong::first-letter { text-transform: uppercase; }
+.forge-calendar-month button { min-height: 44px; padding: 0; font-size: 1.35rem; }
+.forge-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.forge-calendar-grid span { color: var(--fp-secondary); font-size: .72rem; }
+.forge-calendar-grid button {
+  color: var(--fp-text);
+  border: 1px solid transparent;
+  background: var(--fp-sunken);
+  border-radius: var(--fp-r1);
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+}
+.forge-calendar-grid button[aria-current="date"] { border-color: var(--fp-secondary); }
+.forge-calendar-grid button[aria-pressed="true"] {
+  color: var(--fp-on-primary);
+  background: var(--fp-primary);
+  border-color: var(--fp-primary);
+  font-weight: 800;
+}
+.forge-calendar-grid button:disabled { background: transparent; color: var(--fp-secondary); }
+.forge-calendar-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
+.forge-calendar-actions [hidden] { display: none; }

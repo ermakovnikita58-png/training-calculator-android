@@ -83,6 +83,7 @@ async function checkCycle(page) {
  const fc=page.locator('#forge-cycle');
  const action=(name,root=fc)=>root.locator('[data-fc="'+name+'"]');
  await action('new',page.locator('#plan')).click();
+ await fc.getByText('Дополнительно',{exact:true}).click();
  await fc.locator('[data-cb=classic]').click();
  const [start,end]=await page.evaluate(()=>{
   const monday=ForgeCycleModel.addDays(today(),(8-new Date().getDay())%7);
@@ -199,6 +200,7 @@ async function checkFlexibleCycle(page) {
  const fc=page.locator('#forge-cycle');
  const action=name=>fc.locator('[data-fc="'+name+'"]');
  await page.locator('#plan [data-fc="new"]').click();
+ await fc.getByText('Дополнительно',{exact:true}).click();
  await fc.locator('[data-cb=classic]').click();
  await fc.locator('[name="program"][value="flex"]').check();
  await action('create').click();
@@ -277,10 +279,13 @@ async function checkBuilder(browser) {
         state.foods=[{date:today(),name:'Тест',cal:75}];save();showPage('plan');
       });
       await page.locator('#plan [data-fc="new"]').click();
+      const templates=()=>box.getByText('Шаблоны и календарь',{exact:true}).click();
       if(width===390) {
-        await act('forward');
+        await input('mode').selectOption('repeat');
+        await input('work').fill('7');await input('off').fill('1');await input('repeats').fill('2');
+        await act('forward');await templates();
         await act('arm');await act('copy-block');await act('deload');
-        assert.equal(await box.locator('.cb-week').count(),25);
+        assert.equal(await input('load-block').locator('option').count(),3);
         await act('forward');await input('program-v2').check();
         await act('extra-day');await act('forward');await act('launch');
         assert.deepEqual(await page.evaluate(()=>[state.trainingCycles[0].weeks.length,ForgeCycleModel.sessions(state.trainingCycles[0]).length]),[25,50]);
@@ -291,13 +296,17 @@ async function checkBuilder(browser) {
       await input('mode').selectOption('meet');
       await input('start').fill('2026-12-14');
       await input('competition').fill('2027-04-17');
+      await input('work').fill('7');await input('off').fill('1');await input('taper').fill('2');
       await shot('calendar');
       await act('forward');
+      await templates();
       await act('arm');await act('holds');
-      assert.equal(await box.locator('.cb-week').count(),18);
+      assert.equal(await box.locator('.cb-week').count(),8);
+      assert.equal(await input('load-block').locator('option').count(),3);
       await shot('weeks');
-      await act('week');await input('rest').fill('85');
-      await input('scope').selectOption('future');
+      await box.getByText('Дополнительно',{exact:true}).click();
+      await input('rest').fill('85');
+      await input('week-scope').selectOption('future');
       await act('apply-week');await act('save-template');
       await act('forward');
       await input('program-v2').check();
@@ -325,7 +334,11 @@ async function checkBuilder(browser) {
       assert.deepEqual(check,[2,18,36,'2027-04-15',85,'Мой шаблон']);
       await box.locator('[data-cb=jump]').nth(10).click();
       assert.match(await box.innerText(),/Блок 2 из 2.*3 из 7.*11 из 18/);
-      await act('pause');await act('pause');
+      await box.locator('.fc-header [data-fc=back]').click();
+      await box.getByText('Управление циклом',{exact:true}).click();
+      await act('pause');
+      await box.getByText('Управление циклом',{exact:true}).click();
+      await act('pause');
       await box.locator('[data-fc=nearest]').click();
       assert.equal(await page.evaluate(()=>state.active.exercises[0].sets[0].weight),20);
       // Cold startup renders the workout before the cycle UI script is registered.
@@ -338,7 +351,8 @@ async function checkBuilder(browser) {
       await page.locator('#plan [data-fc=open-id]').first().click();
       await act('stats');await shot('stats');
       await box.locator('[data-fc=back]').first().click();
-      await act('plan');await act('forward');await act('forward');await act('launch');
+      await act('jump');await act('plan');
+      await act('forward');await act('forward');await act('launch');
       assert.ok(await page.evaluate(()=>{
         const data=JSON.parse(localStorage.getItem('forge_v2'));
         ForgeCycleModel.validateArchive(data);
@@ -371,6 +385,7 @@ async function checkMixedCycle(browser) {
  const box=p.locator('#forge-cycle'), act=(s,i=0)=>box.locator('[data-cb="'+s+'"]').nth(i).click(),
  field=k=>box.locator('[name="'+k+'"]').first(), fill=(k,v)=>field(k).fill(String(v)), pick=(k,v)=>field(k).selectOption(v);
  await p.locator('#plan [data-fc=new]').click();await pick('mode','single');await fill('work',6);await act('forward');
+ await box.getByText('Шаблоны и календарь',{exact:true}).click();
  await act('holds');await act('forward');await field('program-v2').check();
  await act('profile');await pick('motion','hold');await pick('side','left');await fill('kg',20);await fill('duration',20);await act('measure');
  await act('exercise-rule');await box.locator('summary').first().click();await fill('effort',60);await act('apply-rule');

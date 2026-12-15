@@ -13,6 +13,9 @@ cleanup() {
   timeout 15 adb logcat -d -t 2500 > test-results/emulator-logcat.txt
   timeout 15 adb exec-out screencap -p > test-results/emulator-screen.png
   timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/ux-v2 test-results/android-ux-v2
+  if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+    timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/cycle-theme/. test-results/android-cycle-theme
+  fi
   ps -eo pid,ppid,%cpu,%mem,rss,args > test-results/runner-processes.txt
   df -h > test-results/runner-disk.txt
   sudo dmesg -T | tail -80 > test-results/runner-kernel.txt
@@ -46,6 +49,12 @@ sha256sum "$baseline" "$candidate" > test-results/apk-SHA256SUMS
 adb shell getprop ro.build.version.sdk | tee test-results/android-api.txt
 timeout 120 adb install --no-incremental "$baseline"
 timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  adb shell cmd uimode night no
+  adb shell settings put secure show_ime_with_hard_keyboard 1
+  instrument cycle-theme-before -e forgeCycleTheme before -e class "$app.CycleAppearanceTest#baselinePickerAndMenus"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+fi
 instrument upgrade-seed -e forgeUpgrade seed -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#seedPreviousVersion"
 adb shell am force-stop "$app"
 timeout 120 adb install --no-incremental -r "$candidate"
@@ -63,11 +72,19 @@ adb shell am force-stop "$app"
 instrument offline-relaunch -e forgeUpgrade verify -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
 if [[ "$BASE_VERSION_CODE" == 26 || "$BASE_VERSION_CODE" == 27 ]]; then exit 0; fi
 adb shell settings put secure show_ime_with_hard_keyboard 1
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  instrument cycle-theme-after -e forgeCycleTheme after -e class "$app.CycleAppearanceTest#appThemeCalendarAndKeyboard"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
+fi
 instrument offline-device -e notClass "$app.UpgradePersistenceTest"
 adb pull "/sdcard/Android/data/$app/files/ux-v2" test-results/android-ux-v2
 adb shell settings put system font_scale 1.5
 adb shell am force-stop "$app"
 instrument system-text-scale -e forgeFontScale verify -e class "$app.NavigationBackTest#systemFontScaleIsAppliedToTheProductScreen"
+if [[ "$BASE_VERSION_CODE" == 31 ]]; then
+  instrument cycle-theme-scale -e forgeCycleTheme scale -e class "$app.CycleAppearanceTest#enlargedCalendarAndWeekGrid"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
+fi
 adb shell settings put system font_scale 1.0
 adb shell am force-stop "$app"
 instrument upgrade-cycles -e forgeUpgrade cycles -e class "$app.UpgradePersistenceTest#verifyCycleAfterUpgrade"

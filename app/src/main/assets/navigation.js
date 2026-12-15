@@ -27,7 +27,7 @@
   }
   function restoreValues(root, fields) {
     const els = root?.querySelectorAll('input,select,textarea')||[];
-    for (const f of fields||[]) {const el=f.id?byId(f.id):els[f.i];if(el&&root.contains(el)&&!['file','password'].includes(el.type)){el.value=f.value;el.checked=f.checked;}}
+    for (const f of fields||[]) {const el=f.id?byId(f.id):els[f.i];if(el&&root.contains(el)&&!['file','password'].includes(el.type)){el.value=f.value;el.checked=f.checked;window.ForgeCalendar?.refresh(el);}}
   }
   function snapshot() {
     const page=active();
@@ -60,7 +60,7 @@
     document.querySelector('.top').inert=!!top();document.querySelector('.tabbar').inert=!!top();
     notify();
   }
-  function canBack() {return !!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
+  function canBack() {return !!window.ForgeCalendar?.isOpen()||!!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
   function allowCloseEditor() {
     if(editorApproved||restoring)return true;
     const id=top()?.id;
@@ -127,7 +127,7 @@
     if(busy)return 'handled';busy=true;
     try {
       commitFocusedField();
-      if(window.ForgeCycles?.back())return 'handled';
+      if(window.ForgeCalendar?.back()||window.ForgeCycles?.back())return 'handled';
       if(closeTop())return 'handled';
       if(active()==='library'&&window.ForgeExerciseLibrary?.back()){persist();return 'handled';}
       if(active()==='nutritionCoach'&&ForgeCoach.backStep()){persist();return 'handled';}
@@ -176,7 +176,7 @@
     persist();
   });
   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class'],childList:true});
-  window.ForgeNavigation={go,back,canBack,persist,allowCloseEditor,notify,surfaceOpened(id,name,args){const el=byId(id);if(el&&reopen.includes(name)){surfaceRoutes.set(id,{route:{name,args:clone(args)},node:surfaceContent(el)});announce();persist();}},beforeOverlay:persist,markSaved:id=>dirty.delete(id),markDirty:id=>dirty.add(id),inspect:()=>({current:active(),depth:frames.length,overlay:window.ForgeCycles?.isOpen()?'forge-cycle':top()?.id||null})};
+  window.ForgeNavigation={go,back,canBack,persist,allowCloseEditor,notify,surfaceOpened(id,name,args){const el=byId(id);if(el&&reopen.includes(name)){surfaceRoutes.set(id,{route:{name,args:clone(args)},node:surfaceContent(el)});announce();persist();}},beforeOverlay:persist,markSaved:id=>dirty.delete(id),markDirty:id=>dirty.add(id),inspect:()=>({current:active(),depth:frames.length,overlay:window.ForgeCalendar?.isOpen()?'forge-calendar':window.ForgeCycles?.isOpen()?'forge-cycle':top()?.id||null})};
   for(const name of reopen){
     const original=window[name];if(typeof original!=='function')continue;
     window[name]=function(...args){const result=original.apply(this,args),el=top();if(el){if(!restoring){dirty.delete(el.id);if(el.id==='modalback'){el.scrollTop=0;el.querySelector('.modal')?.scrollTo(0,0);}}surfaceRoutes.set(el.id,{route:{name,args:clone(args)},node:surfaceContent(el)});persist();}return result;};
