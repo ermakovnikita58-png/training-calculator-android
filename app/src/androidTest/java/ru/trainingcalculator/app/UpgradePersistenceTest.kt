@@ -210,7 +210,7 @@ class UpgradePersistenceTest {
             click(scenario, "#forge-cycle [data-cb=jump][data-value='0']")
             val session = js(scenario, """
                 ForgeCycleModel.sessions(state.trainingCycles[0]).find(item =>
-                  item.week===0 && item.day.name==='Луч').key
+                  item.week===0 && item.day.rows.some(row=>row.unit==='seconds')).key
             """.trimIndent()).trim('"')
             click(scenario, "#forge-cycle .fc-card [data-fc=session-start][data-session='$session']")
             waitFor(scenario, "state.active?.trainingCycle?.dayName === 'Луч'")

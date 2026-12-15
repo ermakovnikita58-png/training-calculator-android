@@ -306,6 +306,9 @@ class CycleAppearanceTest {
             click(scenario,".tabbar [data-page=plan]")
             click(scenario,"#plan [data-fc=open-id][data-cycle=old-cycle]")
             waitFor(scenario,"document.querySelector('#fc-heading').textContent==='План по неделям'")
+            scenario.recreate()
+            ready(scenario)
+            waitFor(scenario,"ForgeCycles.isOpen() && document.querySelector('#fc-heading').textContent==='План по неделям'")
             waitFor(scenario,"document.querySelector('#forge-cycle select[name=week]').options.length===18")
             captureWeb(scenario,"classic-plan-before")
         }
