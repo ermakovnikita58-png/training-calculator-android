@@ -78,12 +78,9 @@ async function scene(page, name) {
         }
         cycle.stage = 2;
         forgeCommitDiary({ ...state, trainingCycles: [cycle] });
-        showPage('plan');
-        document.querySelector('#plan [data-fc="open"][data-id="ux-cycle"]')?.click();
-        if (!ForgeCycles.isOpen()) {
-          n8OpenProgram('ux-program');
-          document.querySelector('#n8-program [data-fc="open"]')?.click();
-        }
+        renderAll();
+        showPage('cycles');
+        document.querySelector('#cycles [data-fc="open-id"][data-cycle="ux-cycle"]').click();
         return;
       }
       case 'exercise': showPage('library'); return y8OpenCard(encodeURIComponent('Жим штанги лёжа'), 'library');
@@ -101,7 +98,7 @@ async function scene(page, name) {
       case 'portion': showPage('foodcatalog'); return forgeOpenFoodModal(forgeOfflineFoods[0]);
       case 'day': showPage('plan'); n8OpenProgram('ux-program'); return n8EditProgramDay(0);
       case 'picker': showPage('plan'); n8OpenProgram('ux-program'); n8EditProgramDay(0); return n8OpenPicker();
-      case 'maxima': return showPage('cycles');
+      case 'maxima': showPage('cycles');document.querySelector('#cycles [data-fc=strength]').click();return document.querySelector('#forge-cycle [data-fc=maxima]').click();
       case 'weight': showPage('progress'); return openModal('weight');
       case 'custom-food': showPage('foodcatalog'); return forgeNewCustomFood();
       default: throw Error('Unknown UX scene ' + name);

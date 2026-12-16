@@ -126,7 +126,8 @@ async function editing(browser,width,large=false) {
     });
     const old = await seed(page);
     await goPlan(page);
-    await page.locator('#plan [data-fc="open-id"]').click();
+    if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+    await page.locator('#cycles [data-fc="open-id"]').click();
     await box(page).getByRole('heading',{name:'Подготовка к соревнованиям',exact:true}).waitFor();
     assert.deepEqual(await box(page).locator('.cb-block h3').allTextContents(),['Блок 1','Блок 2','Подводка']);
     assert.equal(await box(page).locator('.cb-bar').count(),18);
@@ -138,16 +139,20 @@ async function editing(browser,width,large=false) {
     if (screens) await shot(page,'after-setup-390');
     await checkGeometry(page,`параметры ${width}`);
     await act(page,'forward').click();
+    await checkGeometry(page,`программы ${width}`);
+    await act(page,'forward').click();
     assert.equal(await box(page).locator('.cb-week').count(),8);
     const columns = await box(page).locator('.cb-week-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
     assert.equal(columns,large ? 2 : width<346 ? 3 : 4);
     if (screens) await shot(page,'after-load-390');
     await checkGeometry(page,`нагрузка ${width}`);
     await page.evaluate(()=>f6HandleAndroidBack());
+    assert.match(await box(page).innerText(),/Программы и упражнения/);
+    await page.evaluate(()=>f6HandleAndroidBack());
     assert.equal(await field(page,'competition').inputValue(),'2027-04-17');
     await page.locator('#forge-cycle [data-fc="close"]').click();
     await act(page,'discard').click();
-    await box(page).locator('.cb-bar').first().click();
+    await box(page).locator('.cb-chart-panel summary').click();await box(page).locator('.cb-bar').first().click();
     assert.match(await box(page).innerText(),/62% от 5ПМ/);
     await act(page,'plan').click();
     assert.equal(await box(page).locator('[data-week-result]').innerText(),'20–22 кг');
@@ -155,23 +160,21 @@ async function editing(browser,width,large=false) {
     assert.equal(await box(page).locator('[data-week-result]').innerText(),'20,8–22 кг');
     await box(page).locator('.cb-week').nth(1).click();
     assert.equal(await field(page,'percent').inputValue(),'60');
-    await field(page,'load-block').selectOption('2');
+    await box(page).locator('.gs-editor-blocks button').nth(1).click();
     assert.equal(await field(page,'percent').inputValue(),'50');
-    await field(page,'load-block').selectOption('1');
+    await box(page).locator('.gs-editor-blocks button').nth(0).click();
     assert.equal(await field(page,'percent').inputValue(),'52');
     // Raising the example value changes the preview only.
     await field(page,'example-kg').fill('100');
     assert.equal(await box(page).locator('[data-week-result]').innerText(),'52–55 кг');
     assert.deepEqual(await page.evaluate(()=>state.workouts[0]),old);
     await act(page,'forward').click();
-    await checkGeometry(page,`программы ${width}`);
-    await act(page,'forward').click();
     await checkGeometry(page,`предпросмотр ${width}`);
     await act(page,'launch').click();
-    await box(page).locator('.cb-bar').first().waitFor();
+    await box(page).locator('.fh-weeks').waitFor();
     await context.setOffline(true);
     await page.reload();
-    await box(page).locator('.cb-bar').first().waitFor();
+    await box(page).locator('.fh-weeks').waitFor();
     assert.match(await box(page).locator('.cb-bar').first().textContent(),/52–55%/);
     const result = await page.evaluate(()=>{
       const model=ForgeCycleModel, cycle=state.trainingCycles[0], row=cycle.days[1].rows[0];
@@ -191,7 +194,7 @@ async function classicEditing(browser,width,large=false) {
   const {page,context,errors} = await openPage(browser,{width,height:844},assets);
   const screens = width===390 && !large;
   const button = name => box(page).locator(`[data-fc="${name}"]`).first();
-  const tile = index => box(page).locator(`[data-fc="classic-week"][data-index="${index}"]`);
+  const tile = index => box(page).locator(`.cb-week[data-value="${index}"]`);
   const stored = () => page.evaluate(() => ({
     cycle:state.trainingCycles[0],workouts:state.workouts,programs:state.programs
   }));
@@ -203,7 +206,8 @@ async function classicEditing(browser,width,large=false) {
     });
     const before = await seedClassic(page);
     await goPlan(page);
-    await page.locator('#plan [data-fc="open-id"][data-cycle="qa-classic"]').click();
+    if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+    await page.locator('#cycles [data-fc="open-id"][data-cycle="qa-classic"]').click();
     await box(page).getByRole('heading',{name:'Луч + Бок',exact:true}).waitFor();
     assert.deepEqual(await box(page).locator('.cb-block h3').allTextContents(),['Блок 1','Блок 2','Подводка']);
     assert.equal(await box(page).locator('.cb-bar').count(),18);
@@ -219,51 +223,54 @@ async function classicEditing(browser,width,large=false) {
     assert.equal(await field(page,'competition').inputValue(),'2027-04-17');
     if (screens) await shot(page,'classic-after-setup-390');
     await checkGeometry(page,`параметры классического цикла ${width}`);
-    await button('classic-next').click();
+    await act(page,'forward').click();await act(page,'forward').click();
     assert.equal(await box(page).locator('.cb-week').count(),8);
     assert.equal(await field(page,'percent').inputValue(),'55');
     assert.equal(await field(page,'percent').isDisabled(),true);
     const columns = await box(page).locator('.cb-week-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
     assert.equal(columns,large ? 2 : width<346 ? 3 : 4);
-    await page.evaluate(()=>f6HandleAndroidBack());
+    await page.evaluate(()=>f6HandleAndroidBack());await page.evaluate(()=>f6HandleAndroidBack());
     assert.equal(await field(page,'competition').inputValue(),'2027-04-17');
-    await page.evaluate(()=>f6HandleAndroidBack());
+    await page.evaluate(()=>f6HandleAndroidBack());await act(page,'discard').click();
 
-    await box(page).locator('[data-cb="jump"][data-value="1"]').click();
+    await box(page).locator('.cb-chart-panel summary').click();await box(page).locator('[data-cb="jump"][data-value="1"]').click();
     assert.match(await box(page).innerText(),/Подъём на луч/);
     assert.match(await box(page).innerText(),/20 с/);
     assert.equal(await box(page).locator('[data-load-field]').count(),0);
     await act(page,'plan').click();
     await field(page,'percent').fill('60');
     assert.equal(await box(page).locator('[data-week-result]').innerText(),'24 кг');
-    assert.match(await box(page).locator('.cb-real-load').innerText(),/25 кг → 15 кг до округления → 15 кг/);
+    assert.match(await box(page).locator('[data-row-calculation]').innerText(),/25 кг → 15 кг до округления → 15 кг/);
     await tile(2).click();
     await tile(1).click();
     assert.equal(await field(page,'percent').inputValue(),'60');
-    await field(page,'classic-row').selectOption('e1');
+    await field(page,'week-row').selectOption('e1');
     assert.equal(await field(page,'seconds').inputValue(),'20');
     assert.equal(await field(page,'reps').count(),0);
-    await field(page,'classic-row').selectOption('e0');
+    await field(page,'week-row').selectOption('e0');
     await checkGeometry(page,`нагрузка классического цикла ${width}`);
     if (screens) await shot(page,'classic-after-load-390');
     assert.deepEqual(await stored(),before);
+    await act(page,'forward').click();
     page.once('dialog',confirmation=>confirmation.dismiss());
-    await button('classic-save').click();
+    await act(page,'launch').click();
     assert.deepEqual(await stored(),before);
     page.once('dialog',confirmation=>confirmation.accept());
-    await button('classic-save').click();
+    await act(page,'launch').click();
     const expected = structuredClone(before);
     expected.cycle.weeks[1].loads.e0 = {percent:60};
+    expected.cycle.week=1;
+    expected.cycle.cutoff='2026-12-15';
+    expected.cycle.locks={'0:d0':before.workouts[0].trainingCycle};
     assert.deepEqual(await stored(),expected);
-    await page.evaluate(()=>f6HandleAndroidBack());
+    assert.equal(await box(page).locator('[data-fc=pick-week][aria-pressed=true]').getAttribute('data-index'),'1');
     assert.equal(await act(page,'jump').textContent(),firstBar);
     await context.setOffline(true);
     await page.reload();
     await box(page).getByRole('heading',{name:'Луч + Бок',exact:true}).waitFor();
     assert.deepEqual(await stored(),expected);
-    await box(page).locator('.cb-advanced summary').click();
-    await button('classic-open').click();
-    assert.equal(await box(page).locator('[name="week"] option').count(),18);
+    await act(page,'plan').click();await box(page).locator('.gs-week-tools summary').click();
+    assert.equal(await box(page).locator('[name="copy-to"] option').count(),17);
     assert.deepEqual(errors,[]);
     console.log(`PASS classic saved plan · ${width}px${large?' · 150%':''} · graph, future-only load, hold, classic and offline reopen`);
   } finally { await context.close(); }
@@ -286,7 +293,8 @@ async function calendars(browser) {
     // All navigation proceeds through production buttons. The fixed date exists only in this test.
     await seed(page);
     await goPlan(page);
-    await page.locator('#plan [data-fc=new]').click();
+    if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+    await page.locator('#cycles [data-fc=new]').click();await box(page).locator('[data-fc=scratch]').click();
     await field(page,'mode').selectOption('repeat');
     await field(page,'work').fill('7');
     await field(page,'off').fill('1');
@@ -309,9 +317,9 @@ async function calendars(browser) {
     await picker.locator('[data-calendar=apply]').click();
     assert.equal(await start.inputValue(),'2026-12-14');
     await act(page,'forward').click();
-    assert.equal(await field(page,'load-block').locator('option').count(),3);
-    await act(page,'forward').click();
     await field(page,'program-v2').check();
+    await act(page,'forward').click();
+    assert.equal(await box(page).locator('.gs-editor-blocks button').count(),3);
     await act(page,'forward').click();
     assert.match(await box(page).innerText(),/18 нед.*занятий 36/);
     await act(page,'launch').click();
@@ -319,8 +327,9 @@ async function calendars(browser) {
     await page.locator('#forge-cycle [data-fc=close]').click();
 
     // Explicitly optional and bounded dates share the same picker.
-    await page.waitForFunction(()=>ForgeNavigation.inspect().current==='plan');
-    await page.locator('#plan [data-fc=new]').click();
+    await page.waitForFunction(()=>ForgeNavigation.inspect().current==='cycles');
+    if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+    await page.locator('#cycles [data-fc=new]').click();await box(page).locator('[data-fc=scratch]').click();
     await field(page,'mode').selectOption('meet');
     await box(page).getByText('Дополнительно',{exact:true}).click();
     await box(page).getByRole('button',{name:/^Взвешивание/}).click();

@@ -78,15 +78,20 @@ class NavigationBackTest {
     @Test fun cycleBuilderKeepsDraftAcrossRecreationAndHandlesSystemBack() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             openPage(scenario, "plan")
-            click(scenario, "#plan [data-fc=new]")
+            click(scenario, "#plan .fp-tools button")
+            click(scenario, "#cycles [data-fc=new]")
+            click(scenario, "#forge-cycle [data-fc=scratch]")
+            click(scenario, "#forge-cycle [data-cb=forward]")
+            click(scenario, "#fc-body [name=program-v2]")
             click(scenario, "#forge-cycle [data-cb=forward]")
             waitFor(scenario, "document.querySelectorAll('.cb-week').length === 4")
             scenario.recreate()
             waitFor(scenario, "!!window.ForgeNavigation && document.querySelectorAll('.cb-week').length === 4")
+            pressBack(scenario, "document.querySelector('#forge-cycle [name=program-v2]')?.checked")
             pressBack(scenario, "!!document.querySelector('#forge-cycle [name=work]')")
             pressBack(scenario, "!!document.querySelector('#forge-cycle [data-cb=discard]')")
             click(scenario, "#forge-cycle [data-cb=discard]")
-            waitFor(scenario, "!ForgeCycles.isOpen() && ForgeNavigation.inspect().current === 'plan'")
+            waitFor(scenario, "!ForgeCycles.isOpen() && ForgeNavigation.inspect().current === 'cycles'")
         }
     }
 

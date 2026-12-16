@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const KEY = 'forge_navigation_v1', LIMIT = 40;
-  const titles = {home:'Главная',plan:'Программы',workout:'Тренировка',progress:'Статистика и история',nutrition:'Питание',nutritionCoach:'Nutrition Coach',library:'Библиотека упражнений',foodcatalog:'Продукты',meals:'Рецепты',cycles:'Силовые калькуляторы',profile:'Профиль',account:'Настройки'};
+  const titles = {home:'Главная',plan:'Программы',workout:'Тренировка',progress:'Статистика и история',nutrition:'Питание',nutritionCoach:'Nutrition Coach',library:'Библиотека упражнений',foodcatalog:'Продукты',meals:'Рецепты',cycles:'Тренировочные циклы',profile:'Профиль',account:'Настройки'};
   const overlayIds = ['modalback','f5DetailBack','f5EditBack','x7BrowserBack','x7DetailBack','y8DetailBack','n8-program','n8-day','n8-picker','n9Modal'];
   const byId = id => document.getElementById(id);
   const active = () => document.querySelector('.page.active')?.id || 'home';
@@ -60,7 +60,7 @@
     document.querySelector('.top').inert=!!top();document.querySelector('.tabbar').inert=!!top();
     notify();
   }
-  function canBack() {return !!window.ForgeCalendar?.isOpen()||!!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
+  function canBack() {return !!window.ForgeProgramMenu?.isOpen()||!!window.ForgeCalendar?.isOpen()||!!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
   function allowCloseEditor() {
     if(editorApproved||restoring)return true;
     const id=top()?.id;
@@ -127,7 +127,7 @@
     if(busy)return 'handled';busy=true;
     try {
       commitFocusedField();
-      if(window.ForgeCalendar?.back()||window.ForgeCycles?.back())return 'handled';
+      if(window.ForgeProgramMenu?.dismiss()||window.ForgeCalendar?.back()||window.ForgeCycles?.back())return 'handled';
       if(closeTop())return 'handled';
       if(active()==='library'&&window.ForgeExerciseLibrary?.back()){persist();return 'handled';}
       if(active()==='nutritionCoach'&&ForgeCoach.backStep()){persist();return 'handled';}

@@ -26,11 +26,12 @@
     }
   }
 
-  function open() {
+  function open(onClose) {
     const core = window.ForgeTrainingImportCore;
     if (!core) return toast('Импорт тренировок недоступен в этой сборке');
     session = {
       core,
+      onClose:typeof onClose==='function'?onClose:null,
       files: 0,
       parsed: null,
       plan: null,
@@ -57,8 +58,16 @@
     byId('modalback').classList.add('show');
   }
 
+  function endSession() {
+    const resume=session?.onClose;
+    session=null;
+    if(resume)queueMicrotask(()=>{
+      if(byId('cycles')?.classList.contains('active')&&!byId('modalback').classList.contains('show')) resume();
+    });
+  }
+
   function cancel() {
-    session = null;
+    endSession();
     window.ForgeNavigation?.markSaved('modalback');
     closeModal();
   }
@@ -326,7 +335,7 @@
   }
 
   new MutationObserver(() => {
-    if (session && !isOpen(session)) session = null;
+    if (session && !isOpen(session)) endSession();
   }).observe(byId('modalback'), {attributes: true, attributeFilter: ['class'], childList: true, subtree: true});
 
   window.ForgeTrainingImport = {open, onBackupResult};
