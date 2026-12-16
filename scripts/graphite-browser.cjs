@@ -32,6 +32,11 @@ async function run(browser,width,route) {
     await el('#workout.active [aria-label="Записать подход 1"]').waitFor();
     assert.equal(await p.evaluate(()=>state.active.trainingCycle.rows[0].weight),weight);
     await click('#workout [aria-label="Записать подход 1"]');
+    await p.evaluate(()=>toast('Новый расчётный рекорд!'));
+    await el('#toast.show').waitFor();
+    const notice=await el('#toast.show').boundingBox();
+    const dock=await el('#fp-workout-dock').boundingBox();
+    assert.ok(notice && dock && notice.y+notice.height<=dock.y,'record notice covers the workout action');
     await shot('set');
     const before=await p.evaluate(()=>JSON.stringify([state.active.trainingCycle,state.active.exercises[0].sets[0]]));
     assert.equal(await p.evaluate(()=>state.active.exercises[0].sets[0].done),true);
@@ -55,6 +60,9 @@ async function run(browser,width,route) {
     if(width===320)await p.reload();
     const before=await snapshot();
     await click('.tabbar [data-page=plan]');await click('#plan .fp-tools button');
+    const tabs=await p.locator('.tabbar .tab').evaluateAll(nodes=>nodes.map(el=>
+      el.clientWidth>=48 && el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+    assert.deepEqual(tabs,[true,true,true,true,true]);
     if(route==='program-return'){
       await open();await fc('scratch');await cb('forward');await stage(2);
       const wizard=a=>click('#forgeProgramWizard [data-program-wizard='+a+']');

@@ -710,7 +710,7 @@
   function detailLoad(p) {
     const units=p.unit==='seconds';
     return [rangeLabel(p.sets,p.holdsMax)+' × '+(units?rangeLabel(p.seconds,p.longest)+' с':rangeLabel(p.reps,p.upper)),
-      p.range?'Диапазон '+rangeLabel(...p.range)+' кг':'',loadText(p),
+      p.range && p.range[0]!==p.range[1]?'Диапазон '+rangeLabel(...p.range.map(format))+' кг':'',loadText(p),
       p.side!=='both'?sides[p.side]:'',p.tempo?'Негатив '+p.tempo+' с':'',p.rest?'Отдых '+p.rest+' с':'',
       p.rir!=null?'RIR '+p.rir:'',p.rpe?'RPE '+p.rpe:'',p.notes].filter(Boolean).join(' · ');
   }

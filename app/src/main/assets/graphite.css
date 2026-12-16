@@ -101,6 +101,14 @@
 #workout .gs-work-plan{padding:0 12px;margin:0 0 10px;background:var(--fp-sunken);font-size:.9rem}
 #workout .gs-work-plan summary{color:var(--fp-primary)}
 .gs-work-plan p{padding:0 0 12px}
+/* The five-tab bar is hidden in a session. Measure against its actual dock. */
+body.fp-active-workout #toast{
+  bottom:calc(var(--fp-dock-height,80px) + 12px);max-width:calc(100% - 32px);
+  width:max-content;white-space:normal;text-align:center
+}
+#workout .n8-setgrid .n8-check.done{
+  color:var(--fp-on-primary);background:var(--fp-primary);border-color:var(--fp-primary)
+}
 #forge-cycle .gs-calendar-day{border-top:1px solid var(--fp-line)}
 #forge-cycle .gs-calendar-day>summary{padding-block:12px}
 #forge-cycle .gs-calendar-day>summary>span{min-width:0}
@@ -118,6 +126,25 @@
 .forge-large-text #forge-cycle .fh-week-head .btn{flex-basis:100%}
 .forge-large-text .gs-settings span{display:none}
 .forge-large-text #forge-cycle .gs-day .fc-day-title{align-items:start}
+.forge-large-text :is(#cycles,#forge-cycle) .fh-blocks button[data-fc=strength]{
+  display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:12px;row-gap:4px
+}
+.forge-large-text :is(#cycles,#forge-cycle) .fh-blocks button[data-fc=strength] svg{grid-row:span 2}
+.forge-large-text :is(#cycles,#forge-cycle) .fh-blocks button[data-fc=strength] small{grid-column:2}
+@media (max-width:360px) {
+  #cycles .f6-screen-head .f6-screen-title{font-size:1.25rem}
+  .forge-large-text #cycles .f6-screen-head .f6-screen-title{font-size:1.04rem}
+}
+/* Long Russian labels need more room than the short ones. Android applies
+   textZoom after resolving viewport units. Keep the tap areas at least 48px. */
+@media (max-width:475px) {
+  .forge-large-text .tabbar{padding-inline:3px}
+  .forge-large-text .tabs{gap:2px}
+  .forge-large-text .tabbar .tab{
+    font-size:clamp(.5rem,calc(3.65vw / var(--forge-native-text-scale,1)),.625rem);
+    letter-spacing:-.02em;flex:1 1 max-content;min-width:48px!important
+  }
+}
 @media (max-height:460px){
   #forge-cycle .fc-header{padding-block:0}
   #forge-cycle #fc-footer{max-height:32dvh;padding-block:4px}

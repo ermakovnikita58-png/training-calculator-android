@@ -102,13 +102,24 @@ class CycleAppearanceTest {
     }
 
     private fun captureWeb(scenario: ActivityScenario<MainActivity>, name: String) {
+        // The DOM can already describe the next dialog while the emulator
+        // compositor still shows the previous one. Wait for finite transitions
+        // before asking WebView to commit the frame.
+        waitFor(scenario, """document.fonts.status==='loaded' &&
+            !document.getAnimations().some(a=>a.playState==='running' &&
+              a.effect?.getComputedTiming().endTime<1500)""")
         val painted = CountDownLatch(1)
         scenario.onActivity { activity ->
             val web = requireNotNull(findWeb(activity.window.decorView))
             web.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
                 override fun onComplete(requestId: Long) {
                     web.invalidate()
-                    web.postOnAnimation { web.postOnAnimation { painted.countDown() } }
+                    web.postOnAnimation {
+                        web.postOnAnimation {
+                            // UiDevice captures the display, not WebView's buffer.
+                            web.postDelayed({ painted.countDown() }, 350)
+                        }
+                    }
                 }
             })
         }
@@ -477,6 +488,8 @@ class CycleAppearanceTest {
             click(scenario,"#fc-footer [data-cb=forward]")
             input(scenario,"#fc-body [data-load-field][name=weight]","42.5")
             click(scenario,"#fc-footer [data-cb=forward]")
+            waitFor(scenario,"!!document.querySelector('#fc-footer [data-cb=launch]')")
+            screen(scenario,"preview",390)
             tap(scenario,"#fc-footer [data-cb=launch]")
             requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
             waitFor(scenario,"state.trainingCycles.length===1 && !!document.querySelector('#fc-body .gs-day')")
@@ -485,6 +498,10 @@ class CycleAppearanceTest {
             waitFor(scenario,"state.active?.trainingCycle?.rows[0].weight===42.5")
             click(scenario,"#workout [aria-label='Записать подход 1']")
             waitFor(scenario,"state.active.exercises[0].sets[0].done")
+            waitFor(scenario,"""!document.querySelector('#toast.show') ||
+                document.querySelector('#toast').getBoundingClientRect().bottom <=
+                document.querySelector('#fp-workout-dock').getBoundingClientRect().top""")
+            waitFor(scenario,"!document.querySelector('#toast.show')")
             screen(scenario,"active",390)
             js(scenario,"setTimeout(()=>n8FinishWorkout(),100);true")
             requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
@@ -524,6 +541,10 @@ class CycleAppearanceTest {
             back()
             waitFor(scenario,"!ForgeCycles.isOpen()")
             js(scenario,"showPage('cycles')")
+            waitFor(scenario,"""document.querySelectorAll('.tabbar .tab').length===5 &&
+                Array.from(document.querySelectorAll('.tabbar .tab')).every(tab =>
+                  tab.clientWidth >= 48 && tab.scrollWidth<=tab.clientWidth+1)""")
+            screen(scenario,"hub",320)
             click(scenario,"#cycles [data-fc=open-id]")
             screen(scenario,"cycle",320)
             click(scenario,"#fc-body [data-cb=plan]")
@@ -533,6 +554,26 @@ class CycleAppearanceTest {
             ready(scenario)
             waitFor(scenario,"document.querySelector('.cb-week[aria-pressed=true]')?.dataset.value==='3'")
             screen(scenario,"restored-week",320)
+            // Change a future week with a live session from week 1. The source
+            // program, the active prescription and the previous log must survive.
+            val diary = js(scenario,"JSON.stringify([state.programs,state.active.trainingCycle,state.workouts])")
+            val percent = "#fc-body [data-load-field][name=percent]"
+            waitFor(scenario,"document.querySelector('$percent')?.value==='65'")
+            input(scenario,percent,"70")
+            waitFor(scenario,"document.querySelector('[data-row-calculation]').innerText.includes('52,5')")
+            js(scenario,"document.querySelector('[data-row-calculation]').scrollIntoView({block:'center',behavior:'instant'})")
+            screen(scenario,"calculation",320)
+            click(scenario,"#fc-footer [data-cb=forward]")
+            tap(scenario,"#fc-footer [data-cb=launch]")
+            requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
+            val applied = """document.querySelector('.fh-week-head')?.innerText.includes('Неделя 4') &&
+                ForgeCycleModel.plannedLoad(state.trainingCycles[0],3,state.trainingCycles[0].days[0].rows[0]).weight===52.5"""
+            waitFor(scenario,applied)
+            scenario.recreate()
+            ready(scenario)
+            waitFor(scenario,applied)
+            assertEquals(diary,js(scenario,"JSON.stringify([state.programs,state.active.trainingCycle,state.workouts])"))
+            screen(scenario,"applied",320)
         }
     }
 
