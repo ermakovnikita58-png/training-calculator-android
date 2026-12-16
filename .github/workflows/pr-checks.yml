@@ -35,6 +35,7 @@ jobs:
           FORGE_SCREENSHOT_DIR: test-results/design
       - run: node --test scripts/training-cycles.test.cjs
       - run: node scripts/cycle-interface-browser.cjs
+      - run: node scripts/unified-hub-browser.cjs
       - run: node --test scripts/product-10x.test.cjs
       - run: node scripts/product-10x-browser.cjs
       - run: npm run test:catalog-picker

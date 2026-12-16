@@ -414,4 +414,18 @@ body:has(.fc-dialog[open]) { overflow: hidden; }
 @container (max-width:20rem){.fh-blocks{grid-template-columns:1fr}}
 .forge-large-text .fh-weeks{grid-template-columns:repeat(3,minmax(0,1fr))}
 .forge-large-text .fh-blocks{grid-template-columns:1fr}
+.forge-large-text .fh-blocks button{flex-direction:row;align-items:center;justify-content:flex-start;gap:.45rem;padding:.4rem;min-height:48px}
+.forge-large-text .fh-blocks svg{width:1.15rem!important;height:1.15rem!important}
+.forge-large-text .fh-blocks b{min-width:0}
 @media(max-width:350px){.fh-blocks button{font-size:.92rem;padding:.65rem}.fh-week-head .btn{width:100%}}
+#plan .fp-create .fp-btn{flex:1 1 9rem}
+#cycles .f6-screen-head .eyebrow{display:none}
+#cycles .fh-hub{gap:.5rem;padding-top:0}
+#cycles .fh-hub .fh-entry{padding:.68rem}
+#cycles .fh-hub .fh-blocks button{gap:.2rem}
+#fc-body .fc-actions>.btn[data-fc=session-start]{flex:1 0 100%;font-size:1.04rem}
+#fc-body .fc-card [data-fc=lift]{font-size:1.04rem}
+#fc-body .fc-card .fc-load strong,#fc-body .fc-card .fc-load b{font-size:1.08rem}
+#forge-cycle .fc-header h2{max-height:3.85em;overflow:auto}
+.fh-blocks button:only-child{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:.65rem}
+@media(max-width:350px){.fh-blocks button{font-size:.91rem}}

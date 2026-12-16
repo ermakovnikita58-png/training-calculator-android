@@ -181,8 +181,8 @@
   }
   function renderPlan(){
     const visible=visiblePrograms(),hidden=programs().filter(p=>prefs.hiddenPrograms?.includes(p.id));
-    root('plan',`${heading('План / подготовка','Программы.','Готовая структура или собственный план — с твоими рабочими весами.')}
-      <div class="fp-actions"><button type="button" class="fp-btn primary" data-program-wizard="open">Создать программу</button>${button('newProgram','Пустая программа',[],'quiet','plus')}${button('go','Каталог',['library'],'','book')}</div>
+    root('plan',`${heading('План / подготовка','Программы')}
+      <div class="fp-actions fp-create"><button type="button" class="fp-btn primary" data-program-wizard="open">Создать программу</button>${button('newProgram','Пустая программа',[],'quiet','plus')}</div>
       ${section('Мои программы')}<div class="fp-stack">${visible.length?visible.map(personalCard).join(''):empty('Твой план начинается здесь','Выбери готовую программу ниже или создай свою.','<button type="button" class="fp-btn" data-program-wizard="open">Мастер программы</button>','plan')}</div>
       ${hidden.length?'<details class="fp-hidden"><summary>Скрытые программы</summary>'+hidden.map(p=>button('reveal','Восстановить · '+p.name,[p.id])).join('')+'</details>':''}
       ${section('Инструменты')}<div class="fp-stack fp-tools">${button('go','Тренировочные циклы',['cycles'],'','progress')}${button('go','Библиотека упражнений',['library'],'','book')}</div>
