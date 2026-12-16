@@ -65,13 +65,13 @@ async function trial(browser, scenario) {
       const initial = await page.evaluate(() => state.trainingCycles?.length || 0);
       if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
       await click(page.locator('#cycles [data-fc="new"]'));
-      if (await page.locator('#forge-cycle [data-cb=classic]').count()) {
-        const advanced = page.locator('#forge-cycle .cb-advanced > summary');
-        if (await advanced.count()) await click(advanced);
-        await click(page.locator('#forge-cycle [data-cb=classic]'));
-      }
-      await click(page.locator('#forge-cycle [name="program"]').first());
-      await click(page.locator('#forge-cycle [data-fc="create"]'));
+      const next = () => click(page.locator('#forge-cycle [data-cb=forward]'));
+      await click(page.locator('#forge-cycle [data-fc=scratch]'));
+      await next();
+      await click(page.locator('#forge-cycle [name="program-v2"]').first());
+      await next();
+      await next();
+      await click(page.locator('#forge-cycle [data-cb=launch]'));
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forge_v2')).trainingCycles.length), initial + 1);
     }
     if (scenario.key === 'food') {

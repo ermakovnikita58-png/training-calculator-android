@@ -123,11 +123,12 @@ class UpgradePersistenceTest {
                       }
                       const first = ForgeCycleModel.sessions(cycle)[0];
                       diary.trainingCycles = [cycle];
-                      if (${args.getString("forgeBaseCode") == "33"}) {
+                      if (${args.getString("forgeBaseCode") in listOf("33","34")}) {
                         diary.strength = {...plDefault(), five:{sq:95,be:80,de:120},overrides:{'0:0:sq':62.5}};
                         diary.plans = structuredClone(state.plans);
                         diary.plans[0] = structuredClone(diary.programs[0].days[0]);
                         const draft=ForgeCycleModel.createCycle(diary.programs[0],'2026-12-14','legacy-draft');
+                        draft.name='Сила и выносливость';
                         draft.stage=2;
                         diary.trainingCycles.push(draft);
                       }
@@ -142,6 +143,12 @@ class UpgradePersistenceTest {
                     return localStorage.getItem('forge_v2') === snapshot;
                 })()
             """.trimIndent()))
+            // WebView flushes DOM storage asynchronously, including on the API 33 baseline.
+            // Verify that the reference and the diary survive a new WebView before upgrade.
+            Thread.sleep(1500)
+            scenario.recreate()
+            waitForApp(scenario)
+            waitFor(scenario, "JSON.parse(localStorage.getItem('forge-ci-upgrade'))?.profile?.name===JSON.parse(localStorage.getItem('forge_v2'))?.profile?.name && !!localStorage.getItem('forge-ci-upgrade')")
             if (js(scenario, "!!window.AndroidBridge?.checkpoint") == "true") {
                 js(scenario, "AndroidBridge.checkpoint(localStorage.getItem('forge_v2'));true")
                 waitFor(scenario, "document.querySelector('#toast')?.textContent === 'Копия сохранена на устройстве'")
@@ -177,7 +184,7 @@ class UpgradePersistenceTest {
                     device.executeShellCommand("input keyevent KEYCODE_BACK")
                     waitFor(scenario, "!ForgeCycles.isOpen()")
                 }
-                if (args.getString("forgeBaseCode") == "33") {
+                if (args.getString("forgeBaseCode") in listOf("33","34")) {
                     js(scenario, "showPage('plan')")
                     click(scenario, "#plan .fp-tools button")
                     waitFor(scenario, "document.querySelectorAll('#cycles [data-fc=strength]').length===4")
@@ -216,17 +223,16 @@ class UpgradePersistenceTest {
             click(scenario, "#plan [data-fc=template][data-index='0']")
             click(scenario, "#forge-cycle [data-fc=template-save]")
             click(scenario, "#n8-program [data-fc=open]")
-            click(scenario, "#forge-cycle .cb-advanced summary")
-            click(scenario, "#forge-cycle [data-cb=classic]")
-            click(scenario, "#forge-cycle [name=program][value='upgrade-program']")
-            click(scenario, "#forge-cycle [data-fc=create]")
-            val hold = "document.querySelector('.fc-choice').parentElement"
-            waitFor(scenario, "state.trainingCycles[0].programs.length === 2 && !!$hold")
+            click(scenario, "#forge-cycle [data-fc=browse]")
+            click(scenario, "#forge-cycle .gs-more summary")
+            click(scenario, "#forge-cycle [data-fc=preset][data-id=general]")
+            click(scenario, "#forge-cycle [data-cb=forward]")
+            click(scenario, "#forge-cycle [name=program-v2][value='upgrade-program']")
+            waitFor(scenario, "document.querySelectorAll('#fc-body [name=program-v2]:checked').length===2")
             js(scenario, """
                 [...document.querySelectorAll('#forge-cycle .fc-choice input[data-select]')].find(input =>
                   input.closest('label').textContent.includes('Статическое удержание на луч')).click()
             """.trimIndent())
-            click(scenario, "#forge-cycle [data-fc=next]")
             click(scenario, "#forge-cycle [data-fc=base-open]")
             js(scenario, """
                 for (const [name,value] of [['weight','20'],['seconds','20']]) {
@@ -236,11 +242,14 @@ class UpgradePersistenceTest {
                 }
             """.trimIndent())
             click(scenario, "#forge-cycle [data-fc=base-save]")
-            click(scenario, "#forge-cycle [data-fc=next]")
+            click(scenario, "#forge-cycle [data-cb=forward]")
             scenario.recreate()
             waitForApp(scenario)
-            waitFor(scenario, "document.querySelector('#forge-cycle')?.open && state.trainingCycles[0].stage === 2")
-            click(scenario, "#forge-cycle [data-fc=activate]")
+            waitFor(scenario, "document.querySelector('#forge-cycle')?.open && document.querySelectorAll('.cb-week').length>0")
+            click(scenario, "#forge-cycle [data-cb=forward]")
+            click(scenario, "#forge-cycle [data-cb=launch]")
+            requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")), 8_000)).click()
+            waitFor(scenario, "state.trainingCycles[0].programs.length===2 && state.trainingCycles[0].status==='active'")
             click(scenario, "#forge-cycle [data-fc=pick-week][data-index='0']")
             val session = js(scenario, """
                 ForgeCycleModel.sessions(state.trainingCycles[0]).find(item =>

@@ -13,3 +13,19 @@
   --text:var(--fp-text);--muted:var(--fp-secondary);--lime:var(--fp-primary);--lime2:var(--fp-primary);
   --orange:var(--fp-warning);--red:var(--fp-error);--blue:var(--fp-info);--radius:var(--fp-r3);
 }
+
+/* Graphite keeps FORGE's shared roles across the training flow and its overlays. */
+:root:has(:is(#plan,#cycles,#workout,#progress,#programs,#history).active, #forge-cycle[open], #n8-program.show, #modalback.show #forgeProgramWizard, #fp-program-sheet[open]) {
+  --fp-bg:#0d1215;
+  --fp-sunken:#11191c;
+  --fp-surface:#192326;
+  --fp-raised:#243136;
+  --fp-line:#2e3c40;
+  --fp-control-line:#45585c;
+  --fp-secondary:#afbec0;
+  --fp-text:#f2f6f3;
+  --fp-backdrop:#060c0ed9;
+  --fp-primary:#c9f96a;
+  --fp-on-primary:#101a0e;
+  --fp-icon-size:24px;
+}

@@ -83,19 +83,20 @@ async function checkCycle(page) {
  const fc=page.locator('#forge-cycle');
  const action=(name,root=fc)=>root.locator('[data-fc="'+name+'"]');
  await page.locator('#plan .fp-tools button').first().click();await action('new',page.locator('#cycles')).click();
- await fc.getByText('Дополнительно',{exact:true}).click();
- await fc.locator('[data-cb=classic]').click();
+ await action('browse').click();
+ await fc.locator('.gs-more summary').click();await action('preset').first().click();
+ const step=()=>fc.locator('[data-cb=forward]').click();
  const [start,end]=await page.evaluate(()=>{
   const monday=ForgeCycleModel.addDays(today(),(8-new Date().getDay())%7);
   return [monday,ForgeCycleModel.addDays(monday,50)];
  });
  await fc.locator('[name="start"]').fill(start);
  await fc.locator('[name="end"]').fill(dayBefore(start));
- await fc.locator('[name="program"]').nth(0).check();
- await fc.locator('[name="program"]').nth(1).check();
- assert.equal(await action('create').isDisabled(),true);
- await fc.locator('[name="end"]').fill(end);
- await action('create').click();
+ await step();
+ assert.match(await fc.locator('[role=alert]').innerText(),/даты|период/i);
+ await fc.locator('[name="end"]').fill(end);await step();
+ await fc.locator('[name="program-v2"]').nth(0).check();
+ await fc.locator('[name="program-v2"]').nth(1).check();
  assert.equal(await fc.locator('[data-select]').count(),20);
  const chosen=fc.locator('.fc-choice').filter({hasText:'Статическое удержание на луч'});
  const firstExercise=fc.locator('[data-select]').first();
@@ -103,10 +104,9 @@ async function checkCycle(page) {
  await firstExercise.check();
  await chosen.locator('[data-select]').check();
  await shot('exercise-selection');
- await action('next').click();
+ await step();
  await page.keyboard.press('Escape');
- await fc.getByRole('heading',{name:'Выбрать упражнения',exact:true}).waitFor();
- await action('next').click();
+ await fc.getByRole('heading',{name:'Упражнения',exact:true}).waitFor();
  assert.equal(await action('base-open').count(),2);
  await action('base-open').first().click();
  await fc.locator('[name="type"]').selectOption('fiveRM');
@@ -118,7 +118,7 @@ async function checkCycle(page) {
  await action('base-save').click();
  await page.reload();
  await fc.getByRole('heading',{name:'Стартовые замеры',exact:true}).waitFor();
- await action('next').click();
+ await step();await step();await fc.locator('[data-cb=launch]').click();
  assert.equal(await fc.locator('.cb-bar').count(),8);
  await fc.locator('[data-fc=block]').last().click();await fc.locator('[data-fc=pick-week][data-index="6"]').click();
  assert.match(await fc.locator('[data-load="'+selectedRow+'"] [data-load-summary]').textContent(),/95%.*38 кг до округления/);
@@ -129,7 +129,7 @@ async function checkCycle(page) {
  await page.setViewportSize({width:390,height:844});
  await shot('week-plan');
  await fc.locator('[data-fc=block]').first().click();await fc.locator('[data-fc=pick-week][data-index="0"]').click();
- await action('activate').click();
+ assert.equal(await page.evaluate(()=>state.trainingCycles[0].status),'active');
  await fc.locator('[data-fc=pick-week][data-index="0"]').click();
  const card=fc.locator('.fc-card').filter({has:page.getByRole('heading',{name:'Луч',exact:true})});
  await action('session-start',card).click();
@@ -202,28 +202,26 @@ async function checkFlexibleCycle(page) {
  const action=name=>fc.locator('[data-fc="'+name+'"]');
  if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
  await page.locator('#cycles [data-fc="new"]').click();
+ await action('browse').click();await fc.locator('.gs-more summary').click();await action('preset').first().click();
+ const step=()=>fc.locator('[data-cb=forward]').click();
  await fc.getByText('Дополнительно',{exact:true}).click();
- await fc.locator('[data-cb=classic]').click();
- await fc.locator('[name="program"][value="flex"]').check();
- await action('create').click();
+ await fc.locator('[name="compat-step"]').fill('0.5');
+ await fc.locator('[name="compat-mode"]').selectOption('flexible');
+ await step();await fc.locator('[name="program-v2"][value="flex"]').check();
  await fc.locator('[data-select]').check();
- await action('next').click();
  await action('base-open').click();
  await fc.locator('[name="weight"]').fill('40');
  await action('base-save').click();
- await action('next').click();
- await fc.getByText('Настройки цикла',{exact:true}).click();
- await fc.locator('[name="step"]').fill('0.5');
- await fc.locator('[name="mode"]').selectOption('flexible');
- await action('save-settings').click();
+ await step();await step();await fc.locator('[data-cb=launch]').click();
+ await fc.locator('.gs-day-actions summary').click();
  await action('session-move').click();
  const moved=await page.evaluate(()=>ForgeCycleModel.addDays(today(),2));
  await fc.locator('[name="move-date"]').fill(moved);
  await action('save-move').click();
- await action('session-skip').click();
+ await fc.locator('.gs-day-actions summary').click();await action('session-skip').click();
  await fc.getByText('Пропущено',{exact:true}).waitFor();
  await action('session-unskip').click();
- await action('activate').click();
+ assert.equal(await page.evaluate(()=>state.trainingCycles[0].mode),'flexible');
  // The first completed session supplies the comparable history. The next two
  // use the same initial load and reps to exercise decline and acceptance.
  for(const [week, answer] of [null,'adjust-no','adjust-yes'].entries()){
@@ -233,7 +231,7 @@ async function checkFlexibleCycle(page) {
   await fc.locator('[data-load-field][name="reps"]').dispatchEvent('change');
   await fc.locator('[data-load-field][name="percent"]').fill('65');
   await fc.locator('[data-load-field][name="percent"]').dispatchEvent('change');
-  await action('classic-save').click();
+  await step();await fc.locator('[data-cb=launch]').click();
   await action('session-start').first().click();
   assert.equal(await page.evaluate(()=>document.querySelector('.page.active')?.id),'workout',
    await page.locator('#toast').textContent());
@@ -284,20 +282,19 @@ async function checkBuilder(browser) {
         state.foods=[{date:today(),name:'Тест',cal:75}];save();showPage('plan');
       });
       if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
-      await page.locator('#cycles [data-fc="new"]').click();
+      await page.locator('#cycles [data-fc="new"]').click();await box.locator('[data-fc=scratch]').click();
       const templates=()=>box.getByText('Шаблоны и календарь',{exact:true}).click();
       if(width===390) {
         await input('mode').selectOption('repeat');
         await input('work').fill('7');await input('off').fill('1');await input('repeats').fill('2');
-        await act('forward');await templates();
+        await act('forward');await input('program-v2').check();await act('extra-day');await act('forward');await templates();
         await act('arm');await act('copy-block');await act('deload');
-        assert.equal(await input('load-block').locator('option').count(),3);
-        await act('forward');await input('program-v2').check();
-        await act('extra-day');await act('forward');await act('launch');
+        assert.equal(await box.locator('.gs-editor-blocks button').count(),3);
+        await act('forward');await act('launch');
         assert.deepEqual(await page.evaluate(()=>[state.trainingCycles[0].weeks.length,ForgeCycleModel.sessions(state.trainingCycles[0]).length]),[25,50]);
         await box.locator('[data-fc=close]').first().click();
         if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
-        await page.locator('#cycles [data-fc="new"]').click();
+        await page.locator('#cycles [data-fc="new"]').click();await box.locator('[data-fc=scratch]').click();
       }
       await input('name').fill('Подготовка к апрелю');
       await input('mode').selectOption('meet');
@@ -305,16 +302,6 @@ async function checkBuilder(browser) {
       await input('competition').fill('2027-04-17');
       await input('work').fill('7');await input('off').fill('1');await input('taper').fill('2');
       await shot('calendar');
-      await act('forward');
-      await templates();
-      await act('arm');await act('holds');
-      assert.equal(await box.locator('.cb-week').count(),8);
-      assert.equal(await input('load-block').locator('option').count(),3);
-      await shot('weeks');
-      await box.getByText('Дополнительно',{exact:true}).click();
-      await input('rest').fill('85');
-      await input('week-scope').selectOption('future');
-      await act('apply-week');await act('save-template');
       await act('forward');
       await input('program-v2').check();
       await box.locator('[name=program-v2]').nth(1).check();
@@ -328,9 +315,16 @@ async function checkBuilder(browser) {
       await act('save-profile');
       await page.reload();
       assert.equal(await box.locator('.cb-row').count(),2);
-      await page.evaluate(()=>f6HandleAndroidBack());
-      await box.locator('.cb-week').first().waitFor();
-      await act('forward');await act('forward');await shot('preview');
+      await act('forward');await page.evaluate(()=>f6HandleAndroidBack());
+      assert.equal(await box.locator('.cb-row').count(),2);
+      await act('forward');await templates();await act('arm');await act('holds');
+      assert.equal(await box.locator('.cb-week').count(),8);
+      assert.equal(await box.locator('.gs-editor-blocks button').count(),3);
+      await shot('weeks');
+      await box.locator('.gs-week-tools summary').click();
+      await input('rest').fill('85');await input('week-scope').selectOption('future');
+      await act('apply-week');await act('save-template');
+      await act('forward');await shot('preview');
       await act('launch');await shot('active');
       const check=await page.evaluate(()=>{
         const c=state.trainingCycles[0],M=ForgeCycleModel;
@@ -342,9 +336,9 @@ async function checkBuilder(browser) {
       await box.locator('.cb-chart-panel summary').click();await box.locator('[data-cb=jump]').nth(10).click();
       assert.match(await box.innerText(),/Блок 2 из 2.*3 из 7.*11 из 18/);
       await box.locator('.fc-header [data-fc=back]').click();
-      await box.getByText('Дополнительно',{exact:true}).click();
+      await box.getByText('Управление циклом',{exact:true}).click();
       await act('pause');
-      await box.getByText('Дополнительно',{exact:true}).click();
+      await box.getByText('Управление циклом',{exact:true}).click();
       await act('pause');
       await box.locator('[data-fc=session-start]').first().click();
       assert.equal(await page.evaluate(()=>state.active.exercises[0].sets[0].weight),20);
@@ -357,10 +351,10 @@ async function checkBuilder(browser) {
       await page.evaluate(()=>showPage('plan'));
       if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
       await page.locator('#cycles [data-fc=open-id]').first().click();
-      await act('stats');await shot('stats');
+      await box.getByText('Управление циклом',{exact:true}).click();await act('stats');await shot('stats');
       await box.locator('[data-fc=back]').first().click();
       await box.locator('.cb-chart-panel summary').click();await act('jump');await act('plan');
-      await act('forward');await act('forward');await act('launch');
+      await act('forward');await act('launch');
       assert.ok(await page.evaluate(()=>{
         const data=JSON.parse(localStorage.getItem('forge_v2'));
         ForgeCycleModel.validateArchive(data);
@@ -393,14 +387,14 @@ async function checkMixedCycle(browser) {
  const box=p.locator('#forge-cycle'), act=(s,i=0)=>box.locator('[data-cb="'+s+'"]').nth(i).click(),
  field=k=>box.locator('[name="'+k+'"]').first(), fill=(k,v)=>field(k).fill(String(v)), pick=(k,v)=>field(k).selectOption(v);
  if(await p.locator("#plan.active").count())await p.locator("#plan .fp-tools button").first().click();
- await p.locator('#cycles [data-fc=new]').click();await pick('mode','single');await fill('work',6);await act('forward');
- await box.getByText('Шаблоны и календарь',{exact:true}).click();
- await act('holds');await act('forward');await field('program-v2').check();
+ await p.locator('#cycles [data-fc=new]').click();await box.locator('[data-fc=scratch]').click();await pick('mode','single');await fill('work',6);await act('forward');
+ await field('program-v2').check();
  await act('profile');await pick('motion','hold');await pick('side','left');await fill('kg',20);await fill('duration',20);await act('measure');
  await act('exercise-rule');await box.locator('summary').first().click();await fill('effort',60);await act('apply-rule');
  await act('profile',1);await pick('motion','eccentric');await fill('manual',15);await act('exercise-rule');
  await box.locator('summary').first().click();await fill('tempo',5);await act('apply-rule');
  await act('profile',2);await pick('motion','band');await pick('timed','true');await act('save-profile');
+ await act('forward');await box.getByText('Шаблоны и календарь',{exact:true}).click();await act('holds');
  await act('forward');await act('launch');await box.locator('[data-fc=session-start]').first().click();
  const data=await p.evaluate(()=>{ForgeCycleModel.validateArchive(JSON.parse(localStorage.getItem('forge_v2')));return state.active.trainingCycle.rows.map(r=>[r.motion,r.side,r.weight,r.seconds??r.reps,r.tempo??null])});
  assert.deepEqual(data,[['hold','left',12.5,20,null],['eccentric','both',15,8,5],['band','both',0,20,null]]);

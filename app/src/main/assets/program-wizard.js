@@ -16,8 +16,8 @@
     draft = null;
   }
 
-  function open() {
-    draft = { step: 'entry', goal: 'strength', count: 3, days: [], day: 0, name: 'Моя программа' };
+  function open(cycleId) {
+    draft = { cycleId, step: 'entry', goal: 'strength', count: 3, days: [], day: 0, name: 'Моя программа' };
     render(true);
   }
 
@@ -87,7 +87,13 @@
   }
 
   function back() {
-    if (!$('forgeProgramWizard') || !$('modalback').classList.contains('show') || !draft || draft.step === 'entry') return false;
+    if (!$('forgeProgramWizard') || !$('modalback').classList.contains('show') || !draft) return false;
+    if(draft.step==='entry'){
+      if(!draft.cycleId)return false;
+      const id=draft.cycleId;
+      close();
+      return ForgeCycles.continueWithProgram(id);
+    }
     if (draft.step === 'exercises' && draft.day > 0) draft.day--;
     else draft.step = { goal: 'entry', days: 'goal', exercises: 'days', review: 'exercises', templates: 'entry' }[draft.step];
     render();
@@ -103,8 +109,10 @@
     if (!program.name) return toast('Введи название программы');
     try { forgeCommitDiary({ ...state, programs: [...state.programs, program] }); }
     catch { return toast('Не удалось сохранить программу'); }
+    const id=draft.cycleId;
     close();
     renderAll();
+    if(id&&ForgeCycles.continueWithProgram(id,program))return;
     n8OpenProgram(program.id);
     window.ForgeAnalytics?.('program_created');
     toast('Программа сохранена. Назначь её на неделю из редактора.');

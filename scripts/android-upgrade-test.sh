@@ -13,7 +13,7 @@ cleanup() {
   timeout 15 adb logcat -d -t 2500 > test-results/emulator-logcat.txt
   timeout 15 adb exec-out screencap -p > test-results/emulator-screen.png
   timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/ux-v2 test-results/android-ux-v2
-  if [[ "$BASE_VERSION_CODE" == 31 || "$BASE_VERSION_CODE" == 32 ]]; then
+  if [[ "$BASE_VERSION_CODE" == 31 || "$BASE_VERSION_CODE" == 32 || "$BASE_VERSION_CODE" == 34 ]]; then
     timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/cycle-theme/. test-results/android-cycle-theme
   fi
   ps -eo pid,ppid,%cpu,%mem,rss,args > test-results/runner-processes.txt
@@ -104,6 +104,14 @@ if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   adb shell pm clear "$app"
 fi
 instrument upgrade-seed -e forgeUpgrade seed -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#seedPreviousVersion"
+if [[ "$BASE_VERSION_CODE" == 34 ]]; then
+  adb shell cmd uimode night no
+  adb shell wm density 320
+  adb shell wm size 780x1688
+  adb shell settings put secure show_ime_with_hard_keyboard 1
+  instrument hub-before -e forgeCycleTheme hub-before -e class "$app.CycleAppearanceTest#previousHubRoutes"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+fi
 if [[ "$BASE_VERSION_CODE" == 32 ]]; then
   adb shell cmd uimode night no
   instrument classic-before -e forgeCycleTheme classic-before -e class "$app.CycleAppearanceTest#savedClassicPlanBeforeUpgrade"
@@ -126,6 +134,12 @@ fi
 instrument upgrade-verify -e forgeUpgrade verify -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
 adb shell am force-stop "$app"
 instrument offline-relaunch -e forgeUpgrade verify -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
+if [[ "$BASE_VERSION_CODE" == 34 ]]; then
+  instrument hub-after -e forgeCycleTheme hub-after -e class "$app.CycleAppearanceTest#upgradedHubAndIme"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
+  adb shell wm size reset
+  adb shell wm density reset
+fi
 if [[ "$BASE_VERSION_CODE" == 26 || "$BASE_VERSION_CODE" == 27 ]]; then exit 0; fi
 adb shell settings put secure show_ime_with_hard_keyboard 1
 if [[ "$BASE_VERSION_CODE" == 31 ]]; then
@@ -160,4 +174,24 @@ if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   adb shell settings put system font_scale 1.5
   adb shell am force-stop "$app"
   instrument cycle-theme-scale -e forgeCycleTheme scale -e class "$app.CycleAppearanceTest#enlargedCalendarAndWeekGrid"
+fi
+
+if [[ "$BASE_VERSION_CODE" == 34 ]]; then
+  # The upgrade above used a populated diary. Only reset our own ephemeral CI AVD
+  # for the independent empty-install check, using the very same signed APK.
+  [[ "${GITHUB_ACTIONS:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  adb shell wm density 320
+  adb shell wm size 780x1688
+  adb uninstall "$app.test"
+  adb uninstall "$app"
+  timeout 120 adb install --no-incremental "$candidate"
+  timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+  grep -q '^Active default network: none' <(adb shell dumpsys connectivity)
+  instrument hub-clean -e forgeCycleTheme hub-clean -e class "$app.CycleAppearanceTest#cleanGraphiteWorkout"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
+  adb shell am force-stop "$app"
+  adb shell wm size 640x1600
+  adb shell settings put system font_scale 1.5
+  adb shell cmd uimode night no
+  instrument hub-restart -e forgeCycleTheme hub-narrow -e class "$app.CycleAppearanceTest#narrowGraphiteRestore"
 fi
