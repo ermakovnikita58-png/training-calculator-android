@@ -989,11 +989,18 @@ function n8RenderHome(){
 function n8SelectHomeTab(tab){n8HomeTab=tab;n8RenderHome()}
 function n8QuickStart(){ if(state.active){showPage('workout');return}let i=n8WeekIdx();if(!n8HasTraining(state.plans?.[i]))i=(state.plans||[]).findIndex(n8HasTraining);if(i>=0)startWorkout(i);else startWorkout();n8WorkoutIndex=0;showPage('workout') }
 function n8ChooseDay(i){if(n8HasTraining(state.plans?.[i])){if(state.active?.trainingCycle){showPage('workout');return toast('Сначала заверши текущую тренировку цикла.')}if(state.active && !confirm('Заменить незавершённую тренировку?'))return;startWorkout(i);n8WorkoutIndex=0}else{n8EditWeeklyDay(i)}}
-function n8UseTemplate(i){const t=N8_TEMPLATES[i];if(!t)return;n8EnsureProfile();const id=uid();let p={id,name:t.name,templateSource:t.name,days:structuredClone(t.days),progression:{enabled:false,step:2.5,minRpe:8}};state.programs.push(p);state.currentProgram=id;if(!save())return;window.ForgeAnalytics?.('program_created');n8OpenProgram(id);toast('Шаблон добавлен в мои программы')}
-function n8NewProgram(){n8Editor={id:uid(),name:'Моя программа',days:[],progression:{enabled:false,step:2.5},_new:true};n8EditorTab='structure';n8OpenOverlay('program');n8RenderProgramEditor()}
+function n8UseTemplate(i,cycleId){const t=N8_TEMPLATES[i];if(!t)return;n8EnsureProfile();const id=uid();let p={id,name:t.name,templateSource:t.name,days:structuredClone(t.days),progression:{enabled:false,step:2.5,minRpe:8}};
+if(cycleId){
+  try{forgeCommitDiary({...state,programs:[...state.programs,p]})}catch{return toast('Не удалось сохранить программу')}
+  renderAll();window.ForgeAnalytics?.('program_created');
+  if(ForgeCycles.continueWithProgram(cycleId,p))return;
+  return n8OpenProgram(id);
+}
+state.programs.push(p);state.currentProgram=id;if(!save())return;window.ForgeAnalytics?.('program_created');n8OpenProgram(id);toast('Шаблон добавлен в мои программы')}
+function n8NewProgram(){n8Editor={id:uid(),name:'Моя программа',days:[],progression:{enabled:false,step:2.5},_new:true};n8EditorTab='structure';n8OpenOverlay('program');n8RenderProgramEditor();return n8Editor.id}
 function n8OpenProgram(id){const p=(state.programs||[]).find(p=>p.id===id);if(!p)return;n8Editor=structuredClone(p);n8EditorTab='structure';n8OpenOverlay('program');n8RenderProgramEditor()}
 function n8OpenOverlay(id){window.ForgeNavigation?.beforeOverlay();document.querySelectorAll('.n8-overlay').forEach(el=>el.classList.remove('show'));let el=document.getElementById('n8-'+id);if(el){el.classList.add('show');el.scrollTop=0;}}
-function n8CloseOverlay(){if(window.ForgeNavigation&&!window.ForgeNavigation.allowCloseEditor())return;for(const id of ['n8-program','n8-day','n8-picker'])window.ForgeNavigation?.markSaved(id);document.querySelectorAll('.n8-overlay').forEach(el=>el.classList.remove('show'));n8EditorDayIndex=null;n8ReturnEditor=''}
+function n8CloseOverlay(){if(window.ForgeNavigation&&!window.ForgeNavigation.allowCloseEditor())return;for(const id of ['n8-program','n8-day','n8-picker'])window.ForgeNavigation?.markSaved(id);document.querySelectorAll('.n8-overlay').forEach(el=>el.classList.remove('show'));n8EditorDayIndex=null;n8ReturnEditor='';window.ForgeProgramWizard?.editorClosed(n8Editor?.id)}
 function n8ProgramCapture(){if(!n8Editor)return;let el=document.getElementById('n8ProgName');if(el)n8Editor.name=el.value.trim()||n8Editor.name}
 function n8ProgramName(v){if(n8Editor)n8Editor.name=String(v||'').trim()||n8Editor.name}
 function n8ProgramTab(tab){n8ProgramCapture();n8EditorTab=tab;n8RenderProgramEditor()}

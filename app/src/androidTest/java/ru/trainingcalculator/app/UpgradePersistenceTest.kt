@@ -39,7 +39,7 @@ class UpgradePersistenceTest {
         scenario.onActivity { activity ->
             requireNotNull(findWeb(activity.window.decorView)).evaluateJavascript(code) { result = it; done.countDown() }
         }
-        assertTrue(done.await(10, TimeUnit.SECONDS))
+        assertTrue("No WebView reply to ${code.take(96)}", done.await(10, TimeUnit.SECONDS))
         return result
     }
 
@@ -247,7 +247,10 @@ class UpgradePersistenceTest {
             waitForApp(scenario)
             waitFor(scenario, "document.querySelector('#forge-cycle')?.open && document.querySelectorAll('.cb-week').length>0")
             click(scenario, "#forge-cycle [data-cb=forward]")
-            click(scenario, "#forge-cycle [data-cb=launch]")
+            // JS confirm() blocks the WebView callback. Release the test thread
+            // before the dialog appears so UiAutomator can accept the real prompt.
+            waitFor(scenario, "document.querySelector('#fc-footer [data-cb=launch]')?.getClientRects().length > 0")
+            js(scenario, "setTimeout(()=>document.querySelector('#fc-footer [data-cb=launch]').click(),100);true")
             requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")), 8_000)).click()
             waitFor(scenario, "state.trainingCycles[0].programs.length===2 && state.trainingCycles[0].status==='active'")
             click(scenario, "#forge-cycle [data-fc=pick-week][data-index='0']")

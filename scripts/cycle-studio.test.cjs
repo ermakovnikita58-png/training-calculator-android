@@ -158,3 +158,13 @@ test('V2 active IDs, day and row keys, scheduled moves and custom weights surviv
   assert.deepEqual(next.schedule,c.schedule);
   M.validateArchive(json({workouts:[],active:live,trainingCycles:[next]}));
 });
+
+test('The dated meet uses the competition day and keeps three lifts; without a date use selected days',()=>{
+  const d=power('one').drafts[3];
+  d.cfg.eventDate='2026-12-10';
+  const c=build(d);
+  assert.deepEqual(M.sessions(c).slice(-3).map(item=>item.date),Array(3).fill('2026-12-10'));
+  assert.equal(M.sessions(c).at(-3).day.name,'Присед');
+  d.cfg.eventDate='';
+  assert.deepEqual(M.sessions(build(d)).slice(-3).map(item=>item.date),['2026-12-07','2026-12-09','2026-12-11']);
+});

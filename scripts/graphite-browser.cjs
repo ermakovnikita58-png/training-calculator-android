@@ -55,6 +55,20 @@ async function run(browser,width,route) {
     if(width===320)await p.reload();
     const before=await snapshot();
     await click('.tabbar [data-page=plan]');await click('#plan .fp-tools button');
+    if(route==='program-return'){
+      await open();await fc('scratch');await cb('forward');await stage(2);
+      const wizard=a=>click('#forgeProgramWizard [data-program-wizard='+a+']');
+      const linked=await p.evaluate(()=>state.currentProgram);
+      await cb('new-program');await wizard('empty');
+      await el('#n8-program.show').waitFor();
+      await back();await el('#forge-cycle[open] [data-cb=new-program]').waitFor();await stage(2);
+      await cb('new-program');await wizard('import');await el('#forgeTrainingImportRoot').waitFor();
+      await back();await el('#forge-cycle[open] [data-cb=new-program]').waitFor();await stage(2);
+      await cb('new-program');await wizard('templates');await wizard('use');await stage(2);
+      assert.equal(await p.locator('[name=program-v2]:checked').count(),1);
+      assert.equal(await p.evaluate(()=>state.currentProgram),linked);
+      await cb('forward');await stage(3);await shot('load');
+    }
     if(route==='blank') {
       await open();await fc('scratch');await stage(1);await shot('start');
       await el('#fc-body [name=name]').fill('Подготовка к чемпионату · длинное название силового цикла');
@@ -113,6 +127,6 @@ async function run(browser,width,route) {
 (async()=>{
   await fs.mkdir(evidence,{recursive:true});
   const browser=await chromium.launch({executablePath:process.env.FORGE_CHROMIUM});
-  try {for(const width of [390,320]) for(const route of ['blank','strength','upgraded-strength'])await run(browser,width,route);}
+  try {for(const width of [390,320]) for(const route of ['blank','strength','upgraded-strength','program-return'])await run(browser,width,route);}
   finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

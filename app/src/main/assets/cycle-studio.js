@@ -64,7 +64,7 @@
     d.cfg.name=block.name;
     d.cfg.work=weeks.length;
     d.cfg.strengthBlock=index;
-    if (competition) d.cfg.eventDate=competition;
+    if (index===3) d.cfg.eventDate=competition||'';
     d.sources=[{id:programId,name:block.name,days:keys.map(k=>({name:lifts[k].name,day:lifts[k].day,
       exercises:[{name:lifts[k].exercise,weight:null}]}))}];
     d.programs=[programId];
@@ -122,8 +122,11 @@
     const c=d.legacy;
     if (M.includesProgram(c,p.id)) return;
     const extra=M.createCycle(p,c.start,c.id,M.endDate(c));
+    const pins=Object.values(c.locks||{});
+    const oldDays=pins.map(pin=>({id:pin.dayId}));
+    const oldRows=pins.flatMap(pin=>pin.rows.map(row=>({id:row.rowId})));
     const seq=(items,key)=>Math.max(-1,...items.map(r=>Number(r[key].slice(1))))+1;
-    let dayId=seq(c.days,'id'),rowId=seq(rows(c),'id'),groupId=seq(rows(c),'group');
+    let dayId=seq([...c.days,...oldDays],'id'),rowId=seq([...rows(c),...oldRows],'id'),groupId=seq(rows(c),'group');
     const groups=new Map();
     for (const day of extra.days) {
       day.id='d'+dayId++;

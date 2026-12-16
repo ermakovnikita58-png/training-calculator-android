@@ -15,7 +15,7 @@
 }
 
 /* Graphite keeps FORGE's shared roles across the training flow and its overlays. */
-:root:has(:is(#plan,#cycles,#workout,#progress,#programs,#history).active, #forge-cycle[open], #n8-program.show, #modalback.show #forgeProgramWizard, #fp-program-sheet[open]) {
+:root:has(:is(#plan,#cycles,#workout,#progress,#programs,#history).active, #forge-cycle[open], #n8-program.show, #modalback.show #forgeProgramWizard, #n8-day.show, #fp-program-sheet[open]) {
   --fp-bg:#0d1215;
   --fp-sunken:#11191c;
   --fp-surface:#192326;

@@ -136,6 +136,8 @@ adb shell am force-stop "$app"
 instrument offline-relaunch -e forgeUpgrade verify -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#verifyCandidateVersion"
 if [[ "$BASE_VERSION_CODE" == 34 ]]; then
   instrument hub-after -e forgeCycleTheme hub-after -e class "$app.CycleAppearanceTest#upgradedHubAndIme"
+  adb shell am force-stop "$app"
+  instrument hub-closed -e forgeCycleTheme hub-closed -e class "$app.CycleAppearanceTest#savedDraftDoesNotCoverNextLaunch"
   adb pull "/sdcard/Android/data/$app/files/cycle-theme/." test-results/android-cycle-theme
   adb shell wm size reset
   adb shell wm density reset

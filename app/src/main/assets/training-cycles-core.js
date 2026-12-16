@@ -412,7 +412,8 @@
     // Keep a stable day ID across reordering/replacement. A different program never inherits a result.
     let serial=Math.max(...original.days.map(d=>+d.id.slice(1)),...Object.values(original.locks).map(v=>+v.dayId.slice(1)))+1;
     const previousRows = new Map(original.days.flatMap(day=>day.rows.map(row=>[row.key,row.id])));
-    let nextRow = Math.max(-1,...Array.from(previousRows.values(),id=>+id.slice(1)))+1;
+    const pinnedRows=Object.values(original.locks).flatMap(pin=>pin.rows.map(r=>+r.rowId.slice(1)));
+    let nextRow = Math.max(-1,...pinnedRows,...Array.from(previousRows.values(),id=>+id.slice(1)))+1;
     for (const d of next.days) {
       d.id=original.days.find(old=>old.key===d.key)?.id??'d'+serial++;
       for (const row of d.rows) row.id=previousRows.get(row.key)??'e'+nextRow++;
@@ -559,7 +560,17 @@
     const remaining = dayNumber(endDate(cycle)) - dayNumber(cycle.start) - week * 7 + 1;
     const from = ((dayNumber(cycle.start) + 3) % 7 + 7) % 7; // Thursday, January 1, 1970.
     const days = cycle.days.map((day, index) => ({ day, offset: day.weekday < 0 ? Math.min(index, 6) : (day.weekday - from + 7) % 7 }));
-    if (cycle.version===2) return cycle.weeks[week].kind==='rest' ? [] : days.filter(d=>d.offset<remaining);
+    if (cycle.version===2) {
+      const w=cycle.weeks[week];
+      if (w.kind==='rest')return [];
+      if (w.kind==='test'&&w.event==='competition'&&dateOK(cycle.config.eventDate)) {
+        const meet=dayNumber(cycle.config.eventDate)-dayNumber(cycle.start)-week*7;
+        if(meet>=0 && meet<7 && meet<remaining) {
+          for(const d of days)if(d.day.programId.startsWith('strength-'))d.offset=meet;
+        }
+      }
+      return days.filter(d=>d.offset<remaining);
+    }
     if (remaining >= 7) return days;
     const available = days.filter(item => item.offset < remaining);
     // A short final week still schedules one day per selected program.

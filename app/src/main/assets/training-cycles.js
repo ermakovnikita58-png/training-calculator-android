@@ -183,12 +183,12 @@
     const current=loadDraft();
     return [current,...shelf.filter(d=>d?.id!==current?.id)].filter(d=>d?.schema===2 && d.cfg && Array.isArray(d.weeks));
   }
-  function saveDraft() {
+  function saveDraft(reopen=true) {
     try {
       const d=view.d, previous=loadDraft();
       if(previous?.id!==d.id) localStorage.setItem(shelfKey,JSON.stringify(drafts().filter(old=>old.id!==d.id)));
       localStorage.setItem(draftKey,JSON.stringify(d));
-      remember('@builder');
+      remember(reopen?'@builder':null);
     } catch {throw Error('Не удалось записать черновик. Проверь место на устройстве.');}
   }
   function dropDraft(id){
@@ -520,6 +520,7 @@
     const percent=timed?raw?.effort:raw?.percent;
     return card(`<h3>Нагрузка упражнения</h3>`+
       select('Упражнение','week-row',id,Object.fromEntries(optionRows.map(({row,day})=>[row.id,row.name+' · '+day.name])))+
+      `<div class="gs-current-row${row.name.length>26?' gs-long-row':''}">${movementIcon({...row,...load})}<strong>${esc(row.name)}</strong></div>`+
       (locked?note('Исходный план этого занятия уже зафиксирован.'):'')+
       `<div data-load="${id}" class="fc-grid fc-settings-grid">`+
       input('Подходы','sets',load.sets)+input(timed?'Удержание, с':'Повторы',key,load[key])+
@@ -527,7 +528,7 @@
       input('Вес вручную, кг','weight',manualValue)+'</div>'+
       '<div class="cb-preview" data-row-calculation>'+exerciseSummary(load,control)+'</div>'+
       (showPercent?note('Ручной вес заменяет процент для этой недели. Очисти поле, чтобы вернуть расчёт.'):'')+
-      (!locked&&(Object.keys(fields).length||w.manualWeights?.[id]!=null)?btn('Сбросить правку упражнения','reset-row',id):'')+
+      (!locked&&(Object.keys(fields).length||w.manualWeights?.[id]!=null)?btn(d.legacy?'Убрать правку упражнения':'Взять общую нагрузку недели','reset-row',id):'')+
       (d.legacy&&row.selected?'<div class="cb-preview">'+number('Пример максимума, кг','example-kg',d.exampleKg??40,false)+
         '<div data-week-calculation>'+legacyExample(d,load)+'</div></div>':''));
   }
@@ -1165,7 +1166,7 @@
   function continueWithProgram(id,program){
     const d=drafts().find(d=>d.id===id);
     if(!d)return false;
-    if(program && !d.programs.includes(program.id)){
+    if(program?.days?.some(day=>day.exercises?.length) && !d.programs.includes(program.id)){
       if(d.legacy)Studio.addLegacyProgram(d,program);
       d.programs.push(program.id);
     }
@@ -1192,7 +1193,7 @@
         if(d.legacy){delete w.loads[value];if(w.manualWeights)delete w.manualWeights[value];}else delete w.rules[row.key];break;
       }
       case 'length':d.cfg.work=+value;d.cfg.end='';break;
-      case 'draft':saveDraft();return saveExit(true);
+      case 'draft':saveDraft(false);return saveExit(true);
       case 'forward':
         if(d.step===0&&!syncCalendar(d))return;
         if(d.step===2)candidate(d);
@@ -1407,7 +1408,7 @@
         d.exampleKg = value;
         updateWeekSummary(d);
       } else if (name==='program-v2') {
-        if(d.legacy&&target.checked)Studio.addLegacyProgram(d,state.programs.find(p=>p.id===value));
+        if(d.legacy&&target.checked)Studio.addLegacyProgram(d,Studio.library(d,state.programs).get(value));
         d.programs = target.checked ? [...new Set([...d.programs,value])] : d.programs.filter(id=>id!==value);
         redraw = true;
       } else if (name==='weekday') {
@@ -2094,6 +2095,10 @@
   }
   function beginStrength(step){
     const d=structuredClone(view.d);
+    const requested=view.returnTo?.programId;
+    if(requested&&!d.programs.includes(requested)&&state.programs.some(program=>program.id===requested && program.days.some(day=>day.exercises?.length))) {
+      d.programs.push(requested);
+    }
     d.step=step;d.weekIndex=view.index;
     d.replaceStrength=pl().active&&pl().cycle===view.block;
     if(step===1)d.openedAt=1;

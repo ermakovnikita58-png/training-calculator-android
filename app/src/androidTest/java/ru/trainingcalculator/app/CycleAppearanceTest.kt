@@ -425,6 +425,27 @@ class CycleAppearanceTest {
             waitFor(scenario,"!ForgeCycles.isOpen()")
             waitFor(scenario,"""['trainingCycles','active','strength','programs','workouts','foods'].every(k=>
                 JSON.stringify(state[k])===JSON.stringify(JSON.parse(localStorage['forge-ci-upgrade'])[k]))""")
+            waitFor(scenario,"!localStorage.getItem('forge_cycle_open_v1')")
+            // am instrument stops this process at the end of the test. Allow
+            // WebView to persist the closed surface and then verify a fresh launch.
+            Thread.sleep(1500)
+            scenario.recreate()
+            ready(scenario)
+            checkSavedDraftIsClosed(scenario)
+        }
+    }
+
+    private fun checkSavedDraftIsClosed(scenario: ActivityScenario<MainActivity>) {
+        waitFor(scenario, """!ForgeCycles.isOpen() && !localStorage.getItem('forge_cycle_open_v1') &&
+            JSON.parse(localStorage.getItem('forge_cycle_builder_v2'))?.cfg.name==='Черновик конструктора' &&
+            state.trainingCycles.some(c=>c.id==='legacy-draft')""")
+    }
+
+    @Test fun savedDraftDoesNotCoverNextLaunch() {
+        assumeTrue(args.getString("forgeCycleTheme") == "hub-closed")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            checkSavedDraftIsClosed(scenario)
         }
     }
 
@@ -456,7 +477,7 @@ class CycleAppearanceTest {
             click(scenario,"#fc-footer [data-cb=forward]")
             input(scenario,"#fc-body [data-load-field][name=weight]","42.5")
             click(scenario,"#fc-footer [data-cb=forward]")
-            click(scenario,"#fc-footer [data-cb=launch]")
+            tap(scenario,"#fc-footer [data-cb=launch]")
             requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
             waitFor(scenario,"state.trainingCycles.length===1 && !!document.querySelector('#fc-body .gs-day')")
             screen(scenario,"personal",390)
@@ -480,12 +501,14 @@ class CycleAppearanceTest {
             repeat(2) { click(scenario,"#fc-footer [data-cb=forward]") }
             screen(scenario,"week",390)
             click(scenario,"#fc-footer [data-cb=forward]")
-            click(scenario,"#fc-footer [data-cb=launch]")
+            tap(scenario,"#fc-footer [data-cb=launch]")
             requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
             waitFor(scenario,"state.trainingCycles.length===2 && state.trainingCycles[0].weeks.length===10")
             click(scenario,"#fc-body [data-fc=session-start]")
             waitFor(scenario,"state.active?.trainingCycle?.rows[0].weight===45 && !state.active.cycleMeta")
             screen(scenario,"strength-active",390)
+            // The following force-stop exercises a real disk restart.
+            Thread.sleep(1500)
         }
     }
 
