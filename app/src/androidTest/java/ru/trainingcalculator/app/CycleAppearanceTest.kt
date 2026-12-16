@@ -322,7 +322,7 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             waitFor(scenario,"ForgeCycles.isOpen() && document.querySelectorAll('.cb-bar').length===18")
-            assertEquals("true", js(scenario,"document.querySelector('#fc-heading').textContent==='Луч + Бок' && document.querySelectorAll('.fh-blocks button').length===3"))
+            assertEquals("true", js(scenario,"document.querySelector('#fc-heading').textContent==='Луч + Бок' && document.querySelectorAll('#fc-body .fh-blocks button').length===3"))
             assertEquals("true", js(scenario,"localStorage.getItem('forge_cycle_open_v1')==='old-cycle'"))
             captureWeb(scenario,"classic-plan-after")
             click(scenario,"#forge-cycle .cb-chart-panel summary")

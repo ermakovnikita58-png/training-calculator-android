@@ -177,6 +177,21 @@ class UpgradePersistenceTest {
                     device.executeShellCommand("input keyevent KEYCODE_BACK")
                     waitFor(scenario, "!ForgeCycles.isOpen()")
                 }
+                if (args.getString("forgeBaseCode") == "33") {
+                    js(scenario, "showPage('plan')")
+                    click(scenario, "#plan .fp-tools button")
+                    waitFor(scenario, "document.querySelectorAll('#cycles [data-fc=strength]').length===4")
+                    click(scenario, "#cycles [data-cycle=legacy-draft]")
+                    waitFor(scenario, "!!document.querySelector('#fc-body .fh-weeks') && !document.querySelector('#fc-body [name=week]')")
+                    click(scenario, "#forge-cycle [data-fc=close]")
+                    click(scenario, "#cycles [data-fc=strength]")
+                    click(scenario, "#fc-footer [data-fc=maxima]")
+                    waitFor(scenario, "document.querySelector('#fc-body [name=fivesq]')?.value==='95'")
+                    device.executeShellCommand("input keyevent KEYCODE_BACK")
+                    waitFor(scenario, "document.querySelectorAll('#fc-body .fh-weeks button').length===10")
+                    device.executeShellCommand("input keyevent KEYCODE_BACK")
+                    waitFor(scenario, "!ForgeCycles.isOpen() && ForgeNavigation.inspect().current==='cycles'")
+                }
                 js(scenario, "showPage('progress')")
                 click(scenario, "#progress [data-fc=journal]")
                 waitFor(scenario, "document.querySelector('#fc-heading').textContent==='План и факт'")

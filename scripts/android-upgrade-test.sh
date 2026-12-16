@@ -37,6 +37,16 @@ for attempt in {1..5}; do
   sleep 3
 done
 sleep 15
+# API 34 can restart its Google Fonts provider during first-boot provisioning,
+# killing attached WebViews. Let the system settle before installing either APK.
+if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 34 ]]; then
+  provider="$(adb shell pidof com.google.android.gms.persistent | tr -d '\r' || true)"
+  for attempt in {1..20}; do
+    sleep 5
+    current="$(adb shell pidof com.google.android.gms.persistent | tr -d '\r' || true)"
+    if [[ -n "$current" && "$current" != "$provider" ]]; then break; fi
+  done
+fi
 
 instrument() {
   local name=$1
