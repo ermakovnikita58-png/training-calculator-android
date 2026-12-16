@@ -71,7 +71,7 @@ async function checkCycle(page) {
   assert.equal(await page.locator('#fc-heading').textContent(),name);
   assert.equal(await page.locator('#fc-body li').count(),size);
   await shot('template-'+index);
-  await page.getByRole('button',{name:'Добавить в мои программы',exact:true}).click();
+  await page.locator('#forge-cycle').getByRole('button',{name:'Добавить в мои программы',exact:true}).click();
   await page.locator('#n8-program .n8-overlay-head button').first().click();
  }
  await page.locator('#plan [data-fc=template][data-index="2"]').click();
@@ -82,7 +82,7 @@ async function checkCycle(page) {
  await page.evaluate(()=>showPage('plan'));
  const fc=page.locator('#forge-cycle');
  const action=(name,root=fc)=>root.locator('[data-fc="'+name+'"]');
- await action('new',page.locator('#plan')).click();
+ await page.locator('#plan .fp-tools button').first().click();await action('new',page.locator('#cycles')).click();
  await fc.getByText('Дополнительно',{exact:true}).click();
  await fc.locator('[data-cb=classic]').click();
  const [start,end]=await page.evaluate(()=>{
@@ -119,8 +119,8 @@ async function checkCycle(page) {
  await page.reload();
  await fc.getByRole('heading',{name:'Стартовые замеры',exact:true}).waitFor();
  await action('next').click();
- assert.equal(await fc.locator('[name="week"] option').count(),8);
- await fc.locator('[name="week"]').selectOption('6');
+ assert.equal(await fc.locator('.cb-bar').count(),8);
+ await fc.locator('[data-fc=block]').last().click();await fc.locator('[data-fc=pick-week][data-index="6"]').click();
  assert.match(await fc.locator('[data-load="'+selectedRow+'"] [data-load-summary]').textContent(),/95%.*38 кг до округления/);
  for(const [width,height] of [[360,800],[390,844],[412,915],[844,390]]){
   await page.setViewportSize({width,height});
@@ -128,9 +128,9 @@ async function checkCycle(page) {
  }
  await page.setViewportSize({width:390,height:844});
  await shot('week-plan');
- await fc.locator('[name="week"]').selectOption('0');
+ await fc.locator('[data-fc=block]').first().click();await fc.locator('[data-fc=pick-week][data-index="0"]').click();
  await action('activate').click();
- await fc.locator('[data-cb="jump"][data-value="0"]').click();
+ await fc.locator('[data-fc=pick-week][data-index="0"]').click();
  const card=fc.locator('.fc-card').filter({has:page.getByRole('heading',{name:'Луч',exact:true})});
  await action('session-start',card).click();
  assert.equal(await page.locator('#workout').isVisible(),true);
@@ -200,7 +200,8 @@ async function checkFlexibleCycle(page) {
  });
  const fc=page.locator('#forge-cycle');
  const action=name=>fc.locator('[data-fc="'+name+'"]');
- await page.locator('#plan [data-fc="new"]').click();
+ if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+ await page.locator('#cycles [data-fc="new"]').click();
  await fc.getByText('Дополнительно',{exact:true}).click();
  await fc.locator('[data-cb=classic]').click();
  await fc.locator('[name="program"][value="flex"]').check();
@@ -226,13 +227,13 @@ async function checkFlexibleCycle(page) {
  // The first completed session supplies the comparable history. The next two
  // use the same initial load and reps to exercise decline and acceptance.
  for(const [week, answer] of [null,'adjust-no','adjust-yes'].entries()){
-  await fc.getByText('Дополнительно',{exact:true}).click();
-  await action('classic-open').click();
-  await fc.locator('[name="week"]').selectOption(String(week));
+  await fc.locator('[data-fc=pick-week]').nth(week).click();
+  await fc.locator('[data-cb=plan]').click();
   await fc.locator('[data-load-field][name="reps"]').fill('8');
   await fc.locator('[data-load-field][name="reps"]').dispatchEvent('change');
   await fc.locator('[data-load-field][name="percent"]').fill('65');
   await fc.locator('[data-load-field][name="percent"]').dispatchEvent('change');
+  await action('classic-save').click();
   await action('session-start').first().click();
   assert.equal(await page.evaluate(()=>document.querySelector('.page.active')?.id),'workout',
    await page.locator('#toast').textContent());
@@ -254,7 +255,8 @@ async function checkFlexibleCycle(page) {
   assert.equal(await page.evaluate(()=>state.workouts[0].trainingCycle.rows[0].basis.value),40);
   await action('close').first().click();
   await page.evaluate(()=>showPage('plan'));
-  await page.locator('#plan [data-fc="open-id"]').click();
+  if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+  await page.locator('#cycles [data-fc="open-id"]').click();
  }
 }
 
@@ -281,7 +283,8 @@ async function checkBuilder(browser) {
         state.programs=['Луч','Кисть'].map((name,i)=>({id:'prog'+i,name,days:[{name,day:i?'ЧТ':'ПН',exercises:[name]}]}));
         state.foods=[{date:today(),name:'Тест',cal:75}];save();showPage('plan');
       });
-      await page.locator('#plan [data-fc="new"]').click();
+      if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+      await page.locator('#cycles [data-fc="new"]').click();
       const templates=()=>box.getByText('Шаблоны и календарь',{exact:true}).click();
       if(width===390) {
         await input('mode').selectOption('repeat');
@@ -293,7 +296,8 @@ async function checkBuilder(browser) {
         await act('extra-day');await act('forward');await act('launch');
         assert.deepEqual(await page.evaluate(()=>[state.trainingCycles[0].weeks.length,ForgeCycleModel.sessions(state.trainingCycles[0]).length]),[25,50]);
         await box.locator('[data-fc=close]').first().click();
-        await page.locator('#plan [data-fc="new"]').click();
+        if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+        await page.locator('#cycles [data-fc="new"]').click();
       }
       await input('name').fill('Подготовка к апрелю');
       await input('mode').selectOption('meet');
@@ -335,14 +339,14 @@ async function checkBuilder(browser) {
           M.plannedLoad(c,8,c.days[0].rows[0]).rest,state.cycleTemplates[0].name];
       });
       assert.deepEqual(check,[2,18,36,'2027-04-15',85,'Мой шаблон']);
-      await box.locator('[data-cb=jump]').nth(10).click();
+      await box.locator('.cb-chart-panel summary').click();await box.locator('[data-cb=jump]').nth(10).click();
       assert.match(await box.innerText(),/Блок 2 из 2.*3 из 7.*11 из 18/);
       await box.locator('.fc-header [data-fc=back]').click();
-      await box.getByText('Управление циклом',{exact:true}).click();
+      await box.getByText('Дополнительно',{exact:true}).click();
       await act('pause');
-      await box.getByText('Управление циклом',{exact:true}).click();
+      await box.getByText('Дополнительно',{exact:true}).click();
       await act('pause');
-      await box.locator('[data-fc=nearest]').click();
+      await box.locator('[data-fc=session-start]').first().click();
       assert.equal(await page.evaluate(()=>state.active.exercises[0].sets[0].weight),20);
       // Cold startup renders the workout before the cycle UI script is registered.
       await page.reload();
@@ -351,10 +355,11 @@ async function checkBuilder(browser) {
       await input('recovery').selectOption('good');
       await box.locator('[data-fc=back]').first().click();
       await page.evaluate(()=>showPage('plan'));
-      await page.locator('#plan [data-fc=open-id]').first().click();
+      if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+      await page.locator('#cycles [data-fc=open-id]').first().click();
       await act('stats');await shot('stats');
       await box.locator('[data-fc=back]').first().click();
-      await act('jump');await act('plan');
+      await box.locator('.cb-chart-panel summary').click();await act('jump');await act('plan');
       await act('forward');await act('forward');await act('launch');
       assert.ok(await page.evaluate(()=>{
         const data=JSON.parse(localStorage.getItem('forge_v2'));
@@ -387,7 +392,8 @@ async function checkMixedCycle(browser) {
  state.programs=[{id:'one',name:'Проверка',days:[{name:'День',day:'ПН',exercises:['Статика','Негатив','Лента']}]}];save();showPage('plan')});
  const box=p.locator('#forge-cycle'), act=(s,i=0)=>box.locator('[data-cb="'+s+'"]').nth(i).click(),
  field=k=>box.locator('[name="'+k+'"]').first(), fill=(k,v)=>field(k).fill(String(v)), pick=(k,v)=>field(k).selectOption(v);
- await p.locator('#plan [data-fc=new]').click();await pick('mode','single');await fill('work',6);await act('forward');
+ if(await p.locator("#plan.active").count())await p.locator("#plan .fp-tools button").first().click();
+ await p.locator('#cycles [data-fc=new]').click();await pick('mode','single');await fill('work',6);await act('forward');
  await box.getByText('Шаблоны и календарь',{exact:true}).click();
  await act('holds');await act('forward');await field('program-v2').check();
  await act('profile');await pick('motion','hold');await pick('side','left');await fill('kg',20);await fill('duration',20);await act('measure');
@@ -395,7 +401,7 @@ async function checkMixedCycle(browser) {
  await act('profile',1);await pick('motion','eccentric');await fill('manual',15);await act('exercise-rule');
  await box.locator('summary').first().click();await fill('tempo',5);await act('apply-rule');
  await act('profile',2);await pick('motion','band');await pick('timed','true');await act('save-profile');
- await act('forward');await act('launch');await box.locator('[data-fc=nearest]').click();
+ await act('forward');await act('launch');await box.locator('[data-fc=session-start]').first().click();
  const data=await p.evaluate(()=>{ForgeCycleModel.validateArchive(JSON.parse(localStorage.getItem('forge_v2')));return state.active.trainingCycle.rows.map(r=>[r.motion,r.side,r.weight,r.seconds??r.reps,r.tempo??null])});
  assert.deepEqual(data,[['hold','left',12.5,20,null],['eccentric','both',15,8,5],['band','both',0,20,null]]);
  await p.reload();assert.equal(await p.evaluate(()=>state.active.exercises[1].tempo),5);assert.deepEqual(errors,[]);

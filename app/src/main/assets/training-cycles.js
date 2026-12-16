@@ -97,7 +97,7 @@
     view = null;
     editor = null;
     settingsDraft = null;
-    if (wasOpen) dialog.close();
+    if (wasOpen) {dialog.close();renderStrength();}
     if (origin?.isConnected) origin.focus({ preventScroll: true });
     if (wasOpen && $('n8-program')?.classList.contains('show')) window.ForgeCycleWorkout.repaintProgram();
     window.ForgeNavigation?.notify();
@@ -584,7 +584,7 @@
     const blocks=Math.max(...c.weeks.map(w=>w.block));
     return card(`<h3>${esc(c.name)}</h3>`+note(`${dateText(c.start)} — ${dateText(c.end)} · ${c.weeks.length} нед. · блоков ${blocks} · занятий ${all.length}`)+
       note(`Разгрузка и отдых · ${c.weeks.filter(w=>['rest','deload'].includes(w.kind)).length} нед. · подводка ${c.weeks.filter(w=>w.kind==='taper').length} нед.`)+
-      (c.competition?note('Соревнования · '+dateText(c.competition)):'')+charts(c)+
+      (c.competition?note('Соревнования · '+dateText(c.competition)):'')+'</div>'+charts(c)+
       alerts.map(text=>`<p class="fc-warning">${esc(text)}</p>`).join('')+
       (old?note('Δ — изменённые или новые занятия. Сохранённые результаты не меняются.')+
         [...before.values()].map(s=>note('Убрать из плана · '+dateText(s.date)+' · '+s.day.name)).join(''):'')+
@@ -707,47 +707,58 @@
   }
 
   function overview(c) {
-    const all = sessions(c);
-    const classic = c.version === 1;
-    const next = nextSession(c);
-    const current = Math.floor((M.dayNumber(today()) - M.dayNumber(c.start)) / 7);
-    const groups = groupWeeks(c);
-    const weeks = graphWeeks(c);
-    const blockCount = groups.filter(group=>group.key!=='taper').length;
-    const canStart = c.status==='active' && next && (next.state==='started' || !state.active);
-    const phaseSummary = c.config?.mode === 'single' ? 'Одиночный блок' :
-      `${blockCount} ${{one:'рабочий блок',few:'рабочих блока',many:'рабочих блоков',other:'рабочих блока'}[weeksWord.select(blockCount)]}`;
-    const byWeek = new Map();
-    for (const item of all) {
-      if (!byWeek.has(item.week)) byWeek.set(item.week, []);
-      byWeek.get(item.week).push(item);
-    }
-    const completed = new Set([...byWeek].filter(([,items])=>items.every(item=>item.state==='done')).map(([week])=>week));
-    heading.textContent = 'Тренировочный цикл';
-    body.innerHTML = `<section class="cb-overview-hero">
-      <h1>${esc(c.name)}</h1>
-      <p class="fc-muted">${calendarLabel(c.start)} — ${calendarLabel(M.endDate(c))}</p>
-      <div class="cb-overview-count">
-        <strong>${c.weeks.length}</strong><div><b>${weekNoun(c.weeks.length)} подготовки</b>${note(phaseSummary+(groups.some(g=>g.key==='taper')?' + подводка':''))}</div>
-      </div>
-      ${c.competition ? note('Соревнования · '+dateText(c.competition)) : ''}
-      ${next && c.status==='active' ? note(`${next.state==='started'?'В процессе':'Следующая'} · ${next.day.name} · ${dateText(next.date)}`) : note(status(c))}
-    </section>
-    <div class="cb-chart-panel">
-      <header class="cb-overview-caption"><h2>План нагрузки</h2>${note(classic
-        ? weeks.some(week=>week.percent !== null) ? '% по шаблону · диапазон по упражнениям' : 'Вес задан отдельно для упражнений'
-        : '% по шаблону недели')}</header>
-      ${groups.map(group=>blockGraph(c,weeks,group,current,completed)).join('')}
-    </div>
-    <details class="cb-advanced"><summary>${classic?'Дополнительно':'Управление циклом'}</summary>${classic
-      ? panel(button('Классический план','classic-open'),button('Стартовые замеры','classic-bases'),button('Упражнения цикла','classic-rows'))
-      : panel(btn('Создать копию','clone'),
-      c.status!=='finished'?btn(c.status==='paused'?'Возобновить':'Приостановить','pause'):'',
-      c.status!=='finished'?btn('Завершить досрочно','end'):'')}</details>`;
-    footer.innerHTML = `<div class="cb-overview-actions">
-      ${canStart ? button(next.state==='started'?'Продолжить тренировку':'Начать тренировку','nearest',`data-cycle="${esc(c.id)}"`,true) : ''}
-      ${btn('Редактировать цикл','edit')}${btn('Прогресс','stats')}
-    </div>`;
+    const draft=c.status==='draft', classic=c.version===1;
+    const all=sessions(c), next=nextSession(c);
+    const current=Math.floor((M.dayNumber(today())-M.dayNumber(c.start))/7);
+    view.index??=draft?c.week:next?.week??(c.weeks[current]?current:0);
+    if(!c.weeks[view.index])view.index=0;
+    const i=view.index, week=c.weeks[i], items=all.filter(s=>s.week===i);
+    const kind=M.weekKind(c,i);
+    const completed=new Set(all.filter(s=>s.state==='done').map(s=>s.week)
+      .filter(n=>all.every(s=>s.week!==n||s.state==='done')));
+    const weeks=graphWeeks(c);
+    const summary=cycleStatus(c)+' · '+c.weeks.length+' '+weekNoun(c.weeks.length);
+    heading.textContent=c.name;
+    const details=classic?items.map(s=>dayPlan(c,s,draft)).join(''):items.map(s=>dataCard(c,s)).join('');
+    const config=classic?panel(button('Стартовые замеры','classic-bases'),button('Упражнения цикла','classic-rows')):
+      panel(btn('Повторить неделю','repeat-week',i),btn('Пропустить неделю','skip-week',i),
+        btn('Создать копию','clone'),c.status!=='finished'?btn(c.status==='paused'?'Возобновить':'Приостановить','pause'):'',
+        c.status!=='finished'?btn('Завершить досрочно','end'):'');
+    body.innerHTML='<div class="cb-overview-hero">'+note(summary+' · '+dateText(c.start)+' – '+dateText(M.endDate(c)))+
+      (c.competition?note('Соревнования · '+dateText(c.competition)):'')+
+      personalNav(c,i)+weekHead(i,kind,btn('Изменить нагрузку','plan',i))+
+      (!classic?note(localLabel(week)+' · '+(kind==='rest'?'Без тренировок':labelPlan(effective(c,week)))):'')+
+      (details||note('В эту неделю нет занятий.'))+
+      (classic?weekOptions(c,i):'')+
+      (draft?settings(c)+draftControls(c,all):'')+
+      '<details class="cb-advanced"><summary>Дополнительно</summary>'+config+'</details>'+
+      '<details class="cb-chart-panel"><summary>График нагрузки</summary>'+
+      note(classic?'% по шаблону · диапазон по упражнениям':'% по шаблону недели')+
+      groupWeeks(c).map(group=>blockGraph(c,weeks,group,current,completed)).join('')+'</details>';
+    footer.innerHTML=draft?button('Сохранить черновик','close','',true):
+      '<div class="cb-overview-actions">'+btn('Редактировать цикл','edit')+btn('Прогресс','stats')+'</div>';
+  }
+
+  function weekOptions(c,i){
+    const choices=c.weeks.map((_,n)=>n===i?'':option(n,false,'Неделя '+(n+1))).join('');
+    return '<details class="cb-advanced"><summary>Настройки недели</summary>'+
+      select('Тип недели','kind',c.weeks[i].kind||'',{'':'По шаблону',...weekLabels})+
+      (choices?'<label class="fc-field">Скопировать настройки в<select name="copy-to">'+choices+'</select></label>'+
+        button('Копировать','copy-week'):'')+'</details>';
+  }
+  function draftControls(c,all){
+    const missing=[...groups(c)].filter(([k])=>!c.bases[k]).map(([,g])=>g.row.name);
+    const blocked=[...new Set([...missing,...M.readiness(c,all)])];
+    return '<p class="fc-warning" data-readiness'+(blocked.length?'':' hidden')+'>Проверь замеры и вес · '+esc(blocked.join(', '))+'</p>'+
+      button('Запустить цикл','activate',blocked.length||!nextSession(c)?'disabled':'',true);
+  }
+  function classicStep(c,step){
+    heading.textContent=c.name;
+    body.innerHTML=note(cycleStatus(c)+' · '+dateText(c.start)+' – '+dateText(M.endDate(c)))+
+      personalNav(c,view.index??c.week)+weekHead(view.index??c.week,M.weekKind(c,view.index??c.week),'')+
+      '<h2>'+stages[step]+'</h2>'+[selection,measurements][step](c);
+    footer.innerHTML=panel(button('Далее','next','',true),button(c.status==='draft'?'Сохранить черновик':'Готово','close'));
+    previewBasis();
   }
 
   function weekDetails(c) {
@@ -1096,7 +1107,7 @@
           localStorage.setItem('forge_cycle_before_edit_v2',JSON.stringify(old));
         }
         if (!put(cycle)) throw Error('План не сохранён. Проверь данные и свободное место.');
-        localStorage.removeItem(draftKey);remember(cycle.id);
+        localStorage.removeItem(draftKey);remember(cycle.id);renderStrength();
         window.ForgeCycleWorkout.repaintProgram();
         return show({type:'cycle',id:cycle.id});
       }
@@ -1196,6 +1207,7 @@
   function programBlock(program, summaryOnly = false) {
     if (!program || program._new) return '';
     const cycle = cycles().find(item => M.includesProgram(item, program.id));
+    if(!summaryOnly&&(references(program.id).length>1||draftFor(program.id)))return card(button('Связанные циклы','open','data-program="'+esc(program.id)+'"'));
     if (summaryOnly) return cycle?.status === 'active' ? '<small class="fc-program-status">' + esc(status(cycle)) + '</small>' : '';
     const props = 'data-program="' + esc(program.id) + '"';
     if (!cycle) return program.days?.some(day => day.exercises?.length)
@@ -1209,7 +1221,9 @@
 
   function openCycle(programId, newCycle = false) {
     if (window.ForgeNavigation?.allowCloseEditor() === false) return;
-    const cycle = !newCycle && cycles().find(item => M.includesProgram(item, programId));
+    if(!newCycle&&references(programId).length>1)return show({type:'linked',programId});
+    if(!newCycle&&draftFor(programId))return editDraft(loadDraft());
+    const cycle = !newCycle && linked(programId)[0];
     if (!cycle) return newBuilder(programId);
     remember(cycle.id);
     show({ type: 'cycle', id: cycle.id });
@@ -1264,13 +1278,164 @@
     close();
     n8OpenProgram(program.id);
   }
-  function calendarBlock() {
-    const entries = cycles().map(cycle => card('<strong>' + esc(cycle.name) + '</strong>' +
-      '<p class="fc-muted">' + dateText(cycle.start) + ' – ' + dateText(M.endDate(cycle)) +
-      ' · ' + (cycle.status === 'draft' ? 'Черновик' : esc(status(cycle))) + '</p>' +
-      button('Открыть цикл', 'open-id', 'data-cycle="' + esc(cycle.id) + '"'))).join('');
-    return '<section class="n8-surface"><div class="n8-row"><b class="n8-grow">Тренировочные циклы</b>' +
-      button('Создать цикл', 'new', '', true) + '</div>' + entries + '</section>';
+  const glyph = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+  const barbell=glyph('M2 10v4m3-7v10M8 5v14m0-7h8m0-7v14m3-12v10m3-7v4');
+  const icons=[barbell,glyph('M4 20v-4m5 4v-9m5 9V7m5 13V3'),glyph('M6 4h12v5a6 6 0 0 1-12 0zM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v6m-4 0h8'),glyph('M14 2 4 14h7l-1 8 10-12h-8z')];
+  const layers=glyph('m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5');
+  const draftFor=id=>{const d=loadDraft();return d?.programs?.includes(id)?d:null};
+  const linked=id=>cycles().filter(c=>M.includesProgram(c,id));
+  const references=id=>linked(id).map(c=>(c.status==='draft'?'черновик ':'цикл ')+c.name)
+    .concat(draftFor(id)?['черновик конструктора']:[]);
+  const cycleStatus=c=>c.status==='draft'?'Черновик':c.status==='paused'?'На паузе':
+    c.status==='finished'||!nextSession(c)?'Завершён':'Активен';
+  function hubCard(name,dates,status,attrs,draft){
+    return `<button class="fh-entry" ${attrs}>${layers}<span><b>${esc(name)}</b>
+      <small>${esc(dates)}</small><small>${esc(status)}</small>
+      ${draft?'<strong>Продолжить настройку</strong>':''}</span>›</button>`;
+  }
+  function personalList(items,d){
+    return items.map(c=>hubCard(c.name,dateText(c.start)+' – '+dateText(M.endDate(c)),
+      c.weeks.length+' '+weekNoun(c.weeks.length)+' · '+cycleStatus(c),
+      'data-fc="open-id" data-cycle="'+esc(c.id)+'"',c.status==='draft')).join('')+
+      (d?hubCard(d.cfg.name||'Мой цикл',[d.cfg.start,d.cfg.end||d.end].filter(Boolean).map(dateText).join(' – '),
+        'Черновик · этап '+(d.step+1)+' из 4','data-fc="resume-card"',true):'');
+  }
+  function calendarBlock(){
+    const items=personalList(cycles(),loadDraft());
+    return `<div class="fh-hub">${button('＋ Создать цикл','new','',true)}
+      <h2>Мои циклы</h2>${items||note('Здесь появятся твои циклы и черновики.')}
+      <h2>Готовая силовая подготовка</h2><div class="fh-blocks">
+      ${PL_CYCLES.map((c,i)=>blockButton(c.name,i,'strength',pl().active&&pl().cycle===i,icons[i])).join('')}</div></div>`;
+  }
+  function blockButton(name,index,action,selected,icon=barbell){
+    return `<button data-fc="${action}" data-index="${index}" aria-pressed="${selected}">${icon}<b>${esc(name)}</b></button>`;
+  }
+  const phaseNames={...M.phases,test5:'Тест 5ПМ',test1:'Тест 1ПМ',competition:'Соревнования'};
+  const marks={deload:'↓',rest:'Ⅱ',test:'★',test1:'★',test5:'★',competition:'⚑',taper:'↘',heavy:'↑'};
+  function navigator(blocks,active,indices,index,kindAt){
+    return `<h2>Блоки подготовки</h2><div class="fh-blocks">${blocks.map((name,i)=>blockButton(name,i,'block',active===i)).join('')}</div>
+      <h2>Недели программы</h2><div class="fh-weeks">${indices.map(i=>{
+        const kind=kindAt(i);
+        return `<button data-fc="pick-week" data-index="${i}" aria-pressed="${i===index}"
+          aria-label="Неделя ${i+1} · ${esc(phaseNames[kind])}">${i+1}${marks[kind]?' '+marks[kind]:''}</button>`;
+      }).join('')}</div>`;
+  }
+  function weekHead(index,kind,action){
+    return `<div class="fh-week-head"><div><h2>Неделя ${index+1}</h2>${note(phaseNames[kind]+(kind==='work'?' неделя':''))}</div>${action}</div>`;
+  }
+  function personalNav(c,index){
+    const blocks=groupWeeks(c),active=blocks.findIndex(b=>b.weeks.includes(index));
+    return navigator(blocks.map(b=>b.name),active,blocks[active].weeks,index,i=>M.weekKind(c,i));
+  }
+
+  // Preview only a clone. Partially configured plans need not have programs yet.
+  function draftOverview(saved){
+    const d=structuredClone(saved);
+    try{
+      if(!d.weeks.length||geometry(d)!==d.geometry){
+        const calendar=builderCalendar(d);
+        d.weeks=calendar.weeks;
+        d.end=calendar.end;
+      }else flushWeeks(d);
+    }catch{return editDraft(saved)}
+    if(!d.weeks.length)return editDraft(saved);
+    remember('@preview');
+    show({type:'draft-summary',d,index:activeWeek(d)});
+  }
+  function renderDraftSummary(){
+    const {d,index}=view,week=d.weeks[index];
+    heading.textContent=d.cfg.name||'Мой цикл';
+    let days='';
+    if(d.programs.length){
+      try{
+        const cycle=candidate(d);
+        days=sessions(cycle).filter(item=>item.week===index).map(item=>{
+          const plan=item.snapshot||M.snapshot(cycle,item);
+          return card('<h3>'+esc(item.day.name)+' · '+dateText(item.date)+'</h3>'+
+            plan.rows.map(row=>'<b>'+esc(row.name)+'</b>'+note(detailLoad(row))).join(''));
+        }).join('');
+      }catch{days=note('Для расчёта проверь параметры упражнений в конструкторе.')}
+    }
+    body.innerHTML=note('Черновик · '+dateText(d.cfg.start)+' – '+dateText(d.end))+
+      personalNav({weeks:d.weeks,config:d.cfg},index)+weekHead(index,week.kind,'')+
+      (week.kind==='rest'?note('Без тренировок'):note(labelPlan(effective(d,week)))+
+        (days||note('Выбери программу на этапе 3, чтобы увидеть занятия.')));
+    footer.innerHTML=button('Продолжить настройку','continue-builder','',true);
+  }
+  function showStrength(block,index){
+    const s=pl();
+    index??=s.cycle===block?s.week:0;
+    remember('@strength:'+block+':'+index);
+    show({type:'strength',block,index});
+  }
+  function strengthView(){
+    const {block,index}=view, s=pl(), c=PL_CYCLES[block], w=plWeek(block,index);
+    const active=s.active&&s.cycle===block;
+    const records=state.workouts.filter(row=>row.cycleMeta?.cycle===block&&row.cycleMeta.week===index);
+    heading.textContent=c.name;
+    const pick=navigator(PL_CYCLES.map(item=>item.name),block,c.weeks.map((_,i)=>i),index,i=>c.weeks[i][2]||(block===3?'taper':'work'));
+    const days=PL_KEYS.map((key,i)=>{
+      const lift=PL_LIFTS[key],code=plPlanKey(block,index,key),manual=s.overrides[code]!=null;
+      const meta=state.active?.cycleMeta;
+      const running=meta?.cycle===block&&meta.week===index&&meta.lift===key;
+      const history=records.filter(row=>row.cycleMeta.lift===key);
+      const load=w[0]?w[1][i]+' · '+plFormat(plWeight(key,block,index))+' кг':
+        w[2]==='competition'?'27 мая 2027':phaseNames[w[2]];
+      return card(`<h3>${lift.day} · ${esc(lift.name)}</h3><b>${esc(lift.exercise)}</b>
+        ${note(load)}${w[0]?note((manual?'Задан вручную · шаблон ':'')+w[0][i]+'% от ТМ · '+plFormat(plBase(key))+' кг'):''}
+        ${s.completed[code]?note('Выполнено · '+s.completed[code]):''}
+        ${history.map(row=>'<details><summary>История · '+dateText(row.date)+'</summary>'+note(row.cycleMeta.sets+' × '+row.cycleMeta.reps+' · '+row.cycleMeta.prescribed+' кг по плану')+
+          (row.exercises||[]).map(ex=>note(ex.name+' · '+ex.sets.filter(set=>set.done).map(set=>set.weight+' кг × '+set.reps).join(', '))).join('')+'</details>').join('')}
+        ${button(running?'Продолжить':w[0]?(state.active?'К текущей тренировке':'Начать'):w[2]==='competition'?'Попытки':'Записать тест','lift','data-key="'+key+'"',true)}`);
+    }).join('');
+    body.innerHTML=note('Силовая подготовка · '+c.period+' · '+(active?'Активен':'Просмотр'))+pick+
+      weekHead(index,w[2]||(block===3?'taper':'work'),w[0]?button('Изменить нагрузку','weights'):'')+days+
+      panel(button(active?'Остановить цикл':'Выбрать цикл','strength-toggle'),button('Следующая неделя','advance'))+
+      '<details class="cb-advanced"><summary>Дополнительно</summary>'+note(c.description)+
+      note('Подсобные упражнения добавляются в журнале. Для них можно задать вес вручную.')+
+      s.logs.filter(x=>x.cycle===block).map(x=>note(dateText(x.date)+' · '+PL_LIFTS[x.lift]?.name+' · '+x.value+' кг')).join('')+'</details>';
+    footer.innerHTML=button('Тренировочные максимумы','maxima');
+  }
+  function strengthForm(){
+    const {type,block,index,key}=view,s=pl();
+    if(type==='attempt'){
+      heading.textContent='Результат · '+PL_LIFTS[key].name;
+      const a=plWeek(block,index),base=s.one[key]>0?s.one[key]:plEstimated1(key);
+      body.innerHTML=card(note(phaseNames[a[2]])+(a[2]==='competition'?note('Попытки от '+(s.one[key]>0?'фактического':'расчётного')+' 1ПМ · '+[90,95,100].map(p=>p+'% — '+plFormat(plRound(base*p/100))+' кг').join(' · ')):'')+number('Успешный вес, кг','test',null,false));
+    }else if(type==='weights'){
+      heading.textContent='Нагрузка · неделя '+(index+1);
+      body.innerHTML=card(note('Пустое поле возвращает расчёт по максимуму.')+PL_KEYS.map(k=>
+        number(PL_LIFTS[k].name+' · кг',k,s.overrides[plPlanKey(block,index,k)],false,'placeholder="'+plWeight(k,block,index)+'"')).join('')+button('Вернуть автоматический расчёт','reset-weight'));
+    }else{
+      heading.textContent='Тренировочные максимумы';
+      body.innerHTML=card(select('Основа расчёта','mode',s.mode,{five:'От 5ПМ',one:'Фактический 1ПМ, если задан'})+
+        note('ТМ от 5ПМ рассчитывается с округлением вниз до 2,5 кг. Закреплённые веса сохраняются.'))+
+        PL_KEYS.map(k=>card('<h3>'+PL_LIFTS[k].name+'</h3>'+note('ТМ · '+plFormat(plBase(k))+' кг · расчётный 1ПМ ≈ '+plFormat(plEstimated1(k))+' кг')+
+          grid(number('5ПМ, кг','five'+k,s.five[k],false),number('1ПМ, кг','one'+k,s.one[k],false)))).join('');
+    }
+    body.insertAdjacentHTML('beforeend','<p role="alert" class="fc-warning"></p>');
+    footer.innerHTML=button('Сохранить','strength-save','',true);
+  }
+  function strengthSave(){
+    const {type,block,index,key}=view,s=structuredClone(pl());
+    const read=n=>body.querySelector('[name="'+n+'"]').value;
+    if([...body.querySelectorAll('input')].some(i=>i.validity.badInput||+i.value<0||+i.value>1500||(type==='attempt'&&!+i.value))){
+      body.querySelector('[role=alert]').textContent='Проверь вес в кг, максимум 1500.';return;
+    }
+    if(type==='attempt'){
+      const kind=plWeek(block,index)[2]==='test5'?'five':'one';
+      s[kind][key]=+read('test');
+      s.logs.unshift({date:today(),lift:key,kind,value:s[kind][key],cycle:block,week:index});
+    }else if(type==='weights'){
+      for(const k of PL_KEYS){
+        const id=plPlanKey(block,index,k);
+        if(read(k)==='')delete s.overrides[id];else s.overrides[id]=+read(k);
+      }
+    }else{
+      s.mode=read('mode');
+      for(const k of PL_KEYS)for(const kind of ['five','one'])s[kind][k]=+read(kind+k);
+    }
+    if(confirm('Применить изменения к будущим тренировкам?')&&commit({...state,strength:s}))back();
   }
 
   function nextAction() {
@@ -1321,6 +1486,7 @@
 
   function stage(index) {
     if (view.type === 'classic') {
+      if(index===2)return show(view.returnTo);
       view.stage = index;
       return show(view);
     }
@@ -1634,37 +1800,10 @@
     }
     if (!confirm('Сохранить новые нагрузки для предстоящих тренировок?')) return;
     if (put({...cycle,weeks:view.draft.weeks})) {
-      const destination = view.returnTo.type === 'week' ? view.returnTo : {type:'cycle',id:cycle.id};
+      const destination = ['week','cycle'].includes(view.returnTo.type) ? view.returnTo : {type:'cycle',id:cycle.id,index:view.index};
       show(destination);
       toast('Нагрузка сохранена');
     }
-  }
-
-  function planning(cycle) {
-    const plan = sessions(cycle);
-    const week = cycle.week;
-    const nearest = nextSession(cycle);
-    const missing = M.readiness(cycle, plan);
-    const missingBases = [...groups(cycle)].filter(([key]) => !cycle.bases[key]).map(([, group]) => group.row.name);
-    const blocked = [...new Set([...missingBases, ...missing])];
-    const weeks = Array.from({ length: cycle.weeks.length }, (_, index) => index);
-    return (cycle.status === 'active' ? '<p class="fc-base">' + esc(status(cycle)) + '</p>' :
-      '<p class="fc-muted">Подстрой пример под свою программу. Изменения сохраняются в черновике.</p>') +
-      settings(cycle) + (cycle.competition ? '<p class="fc-muted">Соревнования · ' + dateText(cycle.competition) + '</p>' : '') +
-      card('<div class="fc-week">' + button('←', 'week-prev', 'aria-label="Предыдущая неделя"' + (week === 0 ? ' disabled' : '')) +
-        '<label class="fc-field"><span>Неделя плана</span><select name="week">' +
-        weeks.map(index => option(String(index), index === week, 'Неделя ' + (index + 1) + ' из ' + weeks.length)).join('') + '</select></label>' +
-        button('→', 'week-next', 'aria-label="Следующая неделя"' + (week === weeks.length - 1 ? ' disabled' : '')) + '</div>' +
-        '<label class="fc-field"><span>Тип недели</span><select name="kind">' + option('', cycle.weeks[week].kind === null, 'По шаблону · ' + weekLabels[M.weekKind(cycle, week)]) +
-        M.kinds.map(kind => option(kind, kind === cycle.weeks[week].kind, weekLabels[kind])).join('') + '</select></label>' +
-        (weeks.length > 1 ? '<div class="fc-copy"><label class="fc-field"><span>Скопировать настройки в</span><select name="copy-to">' +
-          weeks.filter(index => index !== week).map(index => option(String(index), index === week + 1, 'Неделя ' + (index + 1))).join('') +
-          '</select></label>' + button('Копировать', 'copy-week') + '</div>' : '')) +
-      plan.filter(item => item.week === week).map(item => dayPlan(cycle, item)).join('') +
-      '<p class="fc-warning" data-readiness' + (blocked.length ? '' : ' hidden') + '>Проверь базу и рассчитанный вес: ' + esc(blocked.join(', ')) + '</p>' +
-      panel(cycle.status === 'draft' ? button('Запустить цикл', 'activate', blocked.length || !nearest ? 'disabled' : '', true)
-        : nearest ? button('Начать ближайшую тренировку', 'session-start', 'data-session="' + nearest.key + '"', true) : '',
-      button(cycle.status === 'draft' ? 'Сохранить черновик' : 'Готово', 'close'));
   }
 
   function renderAt(scroll = pos()) {
@@ -1675,10 +1814,16 @@
   }
 
   function render() {
-    const currentCycle = cycleById(view?.id);
-    const modernOverview = view?.type === 'cycle' && currentCycle && currentCycle.status !== 'draft';
-    dialog.classList.toggle('fc-modern', modernOverview ||
-      ['builder','week','classic-settings','classic-load'].includes(view?.type));
+    dialog.classList.add('fc-modern');
+    if(view?.type==='draft-summary')return renderDraftSummary();
+    if(view?.type==='strength')return strengthView();
+    if(['weights','maxima','attempt'].includes(view?.type))return strengthForm();
+    if(view?.type==='linked'){
+      heading.textContent='Связанные циклы';
+      footer.replaceChildren();
+      body.innerHTML=personalList(linked(view.programId),draftFor(view.programId));
+      return;
+    }
     footer.replaceChildren();
     if (view?.type==='builder') return renderBuilder(view.d);
     if (view?.type==='exit-builder') {
@@ -1706,7 +1851,7 @@
     }
     if (view.type==='stats') return progressScreen(cycle);
     if (view.type==='week') return weekDetails(cycle);
-    if (modernOverview) return overview(cycle);
+    if(view.type==='cycle' && (cycle.status!=='draft'||cycle.stage===2||view.preview))return overview(cycle);
     if (view.type==='classic-load') return renderClassicLoad();
     if (view.type==='classic-settings') {
       heading.textContent = 'Конструктор цикла';
@@ -1715,13 +1860,8 @@
       return;
     }
     const step = view.type==='classic' ? view.stage : cycle.stage;
-    heading.textContent = stages[step];
-    body.innerHTML = '<p class="fc-legacy">Классический план</p><p class="fc-step">' + esc(cycle.name) + ' · ' + dateText(cycle.start) + ' – ' + dateText(M.endDate(cycle)) +
-      ' · Шаг ' + (step + 1) + ' из 3</p>' +
-      (cycle.preset ? '<p class="fc-muted"><b>' + M.presets[cycle.preset].label + '</b> · ' + M.presets[cycle.preset].description + '</p>' : '') +
-      [selection, measurements, planning][step](cycle) +
-      (step !== 2 ? panel(button('Далее', 'next', '', true), button(cycle.status==='draft'?'Сохранить черновик':'Готово', 'close')) : '');
-    previewBasis();
+    if(step===2)return show({type:'cycle',id:cycle.id,index:view.index});
+    return classicStep(cycle,step);
   }
 
   function saveSettings(advance = false) {
@@ -1781,9 +1921,10 @@
   }
 
   function copyWeek(cycle) {
+    const source=view.index??cycle.week;
     const target = Number(body.querySelector('[name="copy-to"]').value);
-    if (target === cycle.week || !cycle.weeks[target]) return;
-    if (sessions(cycle).some(item => item.week === target && ['started', 'done'].includes(item.state))) {
+    if (target === source || !cycle.weeks[target]) return;
+    if (sessions(cycle).some(item => item.week === target && (item.snapshot || (cycle.status!=='draft'&&item.date<today())))) {
       return toast('На выбранной неделе уже есть начатые занятия. Будущие дни можно отредактировать отдельно.');
     }
     if (!confirm('Скопировать план в неделю ' + (target + 1) + ' с заменой её настроек?')) return;
@@ -1791,15 +1932,15 @@
       const loads = {};
       for (const day of cycle.days) {
         for (const row of day.rows) {
-          const plan = M.plannedLoad(cycle, cycle.week, row);
+          const plan = M.plannedLoad(cycle, source, row);
           const duration = M.durationKey(row);
           const fields = ['sets', duration, row.selected ? 'percent' : 'weight'];
           loads[row.id] = Object.fromEntries(fields.filter(key => plan[key] !== null).map(key => [key, plan[key]]));
         }
       }
-      draft.weeks[target] = { kind: M.weekKind(cycle, cycle.week), loads };
+      draft.weeks[target] = { kind: M.weekKind(cycle, source), loads };
       draft.week = target;
-    })) renderAt();
+    })) {view.index=target;renderAt();}
   }
 
   function findWorkout(id) {
@@ -2000,12 +2141,18 @@
     const control = event.target.closest('[data-fc]');
     if (!control) return;
     const { fc: action, program, cycle: id, workout, key, source, session } = control.dataset;
+    if(action==='continue-builder')return editDraft(loadDraft());
+    if(action==='strength'||action==='resume-card'){
+      if(action==='strength')return showStrength(Number(control.dataset.index));
+      if(loadDraft())return draftOverview(loadDraft());
+      return;
+    }
     if (action === 'template') return show({type:'template', index:Number(control.dataset.index)});
     if (action === 'template-save' && view?.type === 'template') return saveTemplate(view.index);
     if (action === 'open' || action === 'new') return openCycle(program, action === 'new');
     if (action === 'open-id' && cycleById(id)) {
       remember(id);
-      return show({ type: 'cycle', id });
+      return show({ type: 'cycle', id,returnTo:view?.type==='linked'?view:null });
     }
     if (action === 'journal') {
       const returnTo = dialog.open ? view : null;
@@ -2017,6 +2164,45 @@
       return;
     }
     if (!dialog.open || !dialog.contains(control)) return;
+    const index=Number(control.dataset.index);
+    if(action==='block'||action==='pick-week'){
+      if(view.type==='strength')return action==='block'?showStrength(index):showStrength(view.block,index);
+      if(view.type==='draft-summary'){
+        view.index=action==='block'?groupWeeks({weeks:view.d.weeks,config:view.d.cfg})[index].weeks[0]:index;
+        return renderAt();
+      }
+      const c=cycleById(view.id);
+      if(editor)return;
+      const target=action==='block'?groupWeeks(c)[index].weeks[0]:index;
+      if(c.status==='draft'&&!update(d=>{d.week=target}))return;
+      view.index=target;
+      if(!view.preview && (view.type==='classic' || (c.status==='draft'&&c.stage<2))){
+        return show({type:'cycle',id:c.id,index:target,preview:true,returnTo:view});
+      }
+      renderAt();
+      return;
+    }
+    if(['weights','maxima'].includes(action))return show({...view,type:action,returnTo:view,returnScroll:pos()});
+    if(action==='reset-weight')return body.querySelectorAll('input').forEach(el=>{el.value=''});
+    if(action==='strength-save')return strengthSave();
+    if(view.type==='strength'&&['advance','strength-toggle','lift'].includes(action)){
+      const b=view.block,i=view.index,s=pl();
+      if(action==='advance'){
+        if(i+1<PL_CYCLES[b].weeks.length)return showStrength(b,i+1);
+        if(b<PL_CYCLES.length-1)return showStrength(b+1,0);
+        return;
+      }
+      if(action==='strength-toggle'){
+        const active=!(s.active&&s.cycle===b);
+        if(commit({...state,strength:{...s,cycle:b,week:i,active}}))renderAt();
+        return;
+      }
+      if(!plWeek(b,i)[0])return show({...view,type:'attempt',key,returnTo:view});
+      if(state.active){close();return showPage('workout')}
+      if(s.active&&s.cycle!==b&&!confirm('Переключить активный блок подготовки?'))return;
+      if(!commit({...state,strength:{...s,cycle:b,week:i}}))return;
+      close();return plStartDay(key);
+    }
     if (action === 'back') return back();
     if (action === 'close') {
       if (view?.type==='builder') return builderBack(true);
@@ -2031,8 +2217,8 @@
       case 'next': return stage((view.type==='classic' ? view.stage : cycle.stage) + 1);
       case 'classic-rows':
       case 'classic-bases':
-      case 'classic-open': return show({type:'classic',id:cycle.id,
-        stage:{'classic-rows':0,'classic-bases':1,'classic-open':2}[action],returnTo:view,returnScroll:pos()});
+      return show({type:'classic',id:cycle.id,
+        stage:action==='classic-rows'?0:1,index:view.index,returnTo:view,returnScroll:pos()});
       case 'classic-next': return saveSettings(true);
       case 'classic-save': return saveClassicLoad(cycle);
       case 'classic-week':
@@ -2051,7 +2237,7 @@
         return renderAt();
       case 'base-save': {
         const base = previewBasis();
-        if (base && update(draft => { draft.bases[editor.key] = base; })) {
+        if (base && (cycle.status==='draft'||confirm('Применить замер к будущим тренировкам?')) && update(draft => { draft.bases[editor.key] = base; })) {
           editor = null;
           renderAt();
         }
@@ -2107,6 +2293,9 @@
     if (target.matches('[data-select], [data-separate]')) {
       const id = target.dataset.select || target.dataset.separate;
       const key = target.dataset.select ? 'selected' : 'separate';
+      if(cycleById(view.id).status!=='draft'&&!confirm('Изменить выбор для будущих тренировок?')){
+        target.checked=!target.checked;return;
+      }
       const saved = update(cycle => {
         const row = cycle.days.flatMap(day => day.rows).find(item => item.id === id);
         row[key] = target.checked;
@@ -2119,7 +2308,13 @@
     }
     if (target.matches('[data-load-field]')) return updateLoad(target);
     if (target.name === 'week') return selectWeek(Number(target.value));
-    if (target.name === 'kind' && update(cycle => { cycle.weeks[cycle.week].kind = target.value || null; })) renderAt();
+    if(target.name==='kind'){
+      const c=cycleById(view.id),i=view.index??c.week;
+      if(c.status!=='draft'&&(sessions(c).some(s=>s.week===i&&(s.snapshot||s.date<today()))||!confirm('Изменить тип предстоящей недели?'))){
+        target.value=c.weeks[i].kind||'';return;
+      }
+      if(update(d=>{d.weeks[i].kind=target.value||null}))renderAt();
+    }
     if (target.name === 'mode') body.querySelector('.fc-flex-options').hidden = target.value !== 'flexible';
     if (target.closest('.fc-base-form')) previewBasis();
   });
@@ -2135,15 +2330,18 @@
   dialog.addEventListener('cancel', event => { event.preventDefault(); back(); });
 
   function restored() {
-    if (localStorage.getItem(pointer)==='@builder' && loadDraft()) {showPage('plan');return editDraft(loadDraft());}
+    if(localStorage.getItem(pointer)==='@preview'&&loadDraft()){showPage('cycles');return draftOverview(loadDraft())}
+    const strength=/^@strength:([0-3]):(\d+)$/.exec(localStorage.getItem(pointer));
+    if(strength&&PL_CYCLES[+strength[1]].weeks[+strength[2]]){showPage('cycles');return showStrength(+strength[1],+strength[2]);}
+    if (localStorage.getItem(pointer)==='@builder' && loadDraft()) {showPage('cycles');return editDraft(loadDraft());}
     const cycle = cycleById(localStorage.getItem(pointer));
     if (cycle) {
-      showPage('plan');
+      showPage('cycles');
       show({ type: 'cycle', id: cycle.id });
     } else remember(null);
   }
 
-  window.ForgeCycles = { detailLoad, calendarBlock, nextAction, templateCards, programBlock, journalButton, finish, editSet, close,
+  window.ForgeCycles = { references, detailLoad, calendarBlock, nextAction, templateCards, programBlock, journalButton, finish, editSet, close,
     back, isOpen: () => dialog.open };
   renderAll();
   restored();

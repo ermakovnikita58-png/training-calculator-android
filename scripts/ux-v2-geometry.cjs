@@ -28,8 +28,18 @@ async function inspect(page) {
         issues.push({ type: 'small-target', name: name(element), width: rect.width, height: rect.height });
       }
     }
+    // A scrollport clips off-screen children. Use the actual painted bounds
+    // for intersections with the header/footer, keeping the full size checks above.
+    function painted(element) {
+      const rect=element.getBoundingClientRect();
+      const pane=element.closest('#fc-body');
+      if(!pane || getComputedStyle(pane).overflowY!=='auto')return rect;
+      const bounds=pane.getBoundingClientRect();
+      return {left:rect.left,right:rect.right,width:rect.width,
+        top:Math.max(rect.top,bounds.top),bottom:Math.min(rect.bottom,bounds.bottom)};
+    }
     for (let i = 0; i < elements.length; i++) {
-      const a = elements[i], ra = a.getBoundingClientRect();
+      const a = elements[i], ra = painted(a);
       if (ra.bottom <= 0 || ra.top >= innerHeight) continue;
       for (const b of elements.slice(i + 1)) {
         if (a.contains(b) || b.contains(a)) continue;
@@ -37,7 +47,7 @@ async function inspect(page) {
         // checked independently by scrolling and hit-testing the actual action.
         const chrome = element => !!element.closest('.tabbar,.top,.fp-workout-dock');
         if (chrome(a) !== chrome(b)) continue;
-        const rb = b.getBoundingClientRect();
+        const rb = painted(b);
         const trailingAccessory = (input, bounds, accessory) => input.matches('input[type=text],input[type=search]') &&
           Number.parseFloat(getComputedStyle(input).paddingRight) >= accessory.width &&
           accessory.left >= bounds.right - Number.parseFloat(getComputedStyle(input).paddingRight) &&

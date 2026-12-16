@@ -63,7 +63,8 @@ async function trial(browser, scenario) {
     }
     if (scenario.key === 'cycle') {
       const initial = await page.evaluate(() => state.trainingCycles?.length || 0);
-      await click(page.locator('#plan [data-fc="new"]'));
+      if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+      await click(page.locator('#cycles [data-fc="new"]'));
       if (await page.locator('#forge-cycle [data-cb=classic]').count()) {
         const advanced = page.locator('#forge-cycle .cb-advanced > summary');
         if (await advanced.count()) await click(advanced);

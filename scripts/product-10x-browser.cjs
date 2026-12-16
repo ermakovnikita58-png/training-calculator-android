@@ -117,7 +117,8 @@ async function wizard(page, width) {
 
 async function cycle(page, width) {
   await scene(page, 'plan');
-  await page.locator('#plan [data-fc="new"]').click();
+  if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
+  await page.locator('#cycles [data-fc="new"]').click();
   await page.locator('#forge-cycle').getByText('Дополнительно',{exact:true}).click();
   await page.locator('[data-cb=classic]').click();
   await page.locator('#forge-cycle [name="preset"]').selectOption('power');

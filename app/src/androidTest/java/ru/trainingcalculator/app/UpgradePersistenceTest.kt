@@ -123,6 +123,14 @@ class UpgradePersistenceTest {
                       }
                       const first = ForgeCycleModel.sessions(cycle)[0];
                       diary.trainingCycles = [cycle];
+                      if (${args.getString("forgeBaseCode") == "33"}) {
+                        diary.strength = {...plDefault(), five:{sq:95,be:80,de:120},overrides:{'0:0:sq':62.5}};
+                        diary.plans = structuredClone(state.plans);
+                        diary.plans[0] = structuredClone(diary.programs[0].days[0]);
+                        const draft=ForgeCycleModel.createCycle(diary.programs[0],'2026-12-14','legacy-draft');
+                        draft.stage=2;
+                        diary.trainingCycles.push(draft);
+                      }
                       if (installedTheme) diary.workouts[0].date = first.date;
                       diary.workouts[0].trainingCycle = ForgeCycleModel.snapshot(cycle,first);
                       diary.workouts[0].sets[0].cycleRowId = row.id;
@@ -152,7 +160,8 @@ class UpgradePersistenceTest {
                     const current = JSON.parse(localStorage.getItem('forge_v2'));
                     if (!previous || !current) return [previous ? 'missing diary' : 'missing seed reference'];
                     if (current.profile?.name !== ${JSONObject.quote(marker)}) return ['profile marker'];
-                    return ['profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active']
+                    const extra=previous.trainingCycles?.some(c=>c.id==='legacy-draft')?['strength','plans']:[];
+                    return [...extra,'profile','programs','workouts','foods','weights','n10Recipes','trainingCycles','customExercises','n9UserPhotos','active']
                         .filter(key => JSON.stringify(current[key]) !== JSON.stringify(previous[key]));
                 })()
             """.trimIndent()))
@@ -217,7 +226,7 @@ class UpgradePersistenceTest {
             waitForApp(scenario)
             waitFor(scenario, "document.querySelector('#forge-cycle')?.open && state.trainingCycles[0].stage === 2")
             click(scenario, "#forge-cycle [data-fc=activate]")
-            click(scenario, "#forge-cycle [data-cb=jump][data-value='0']")
+            click(scenario, "#forge-cycle [data-fc=pick-week][data-index='0']")
             val session = js(scenario, """
                 ForgeCycleModel.sessions(state.trainingCycles[0]).find(item =>
                   item.week===0 && item.day.rows.some(row=>row.unit==='seconds')).key
@@ -251,6 +260,11 @@ class UpgradePersistenceTest {
                     JSON.stringify(state.programs.find(program=>program.id==='upgrade-program'))===JSON.stringify(old.programs[0]);
                 })()
             """.trimIndent())
+            scenario.recreate()
+            waitForApp(scenario)
+            js(scenario, "ForgeCycles.close();showPage('progress');true")
+            click(scenario, "#progress [data-fc=journal]")
+            waitFor(scenario, "document.querySelector('#fc-body').innerText.includes('23 с')")
         }
     }
 }

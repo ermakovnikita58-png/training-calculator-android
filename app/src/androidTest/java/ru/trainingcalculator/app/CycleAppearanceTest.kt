@@ -119,7 +119,8 @@ class CycleAppearanceTest {
     private fun startFreshBuilder(scenario: ActivityScenario<MainActivity>) {
         js(scenario,"ForgeCycles.close(); localStorage.removeItem('forge_cycle_builder_v2'); showPage('home');true")
         click(scenario,".tabbar [data-page=plan]")
-        click(scenario,"#plan [data-fc=new]")
+        click(scenario,"#plan .fp-tools button")
+        click(scenario,"#cycles [data-fc=new]")
     }
 
     private fun seedClassic(scenario: ActivityScenario<MainActivity>) {
@@ -138,12 +139,14 @@ class CycleAppearanceTest {
             })()
         """.trimIndent())
         click(scenario,".tabbar [data-page=plan]")
-        click(scenario,"#plan [data-fc=open-id][data-cycle=theme-classic]")
-        if (js(scenario,"!!document.querySelector('#forge-cycle [data-fc=classic-open]')") == "true") {
-            click(scenario,"#forge-cycle .cb-advanced summary")
-            click(scenario,"#forge-cycle [data-fc=classic-open]")
+        if (js(scenario,"!!document.querySelector('#plan .fp-tools')") == "true") {
+            click(scenario,"#plan .fp-tools button")
+            click(scenario,"#cycles [data-fc=open-id][data-cycle=theme-classic]")
+            click(scenario,"#forge-cycle [data-cb=edit]")
+        } else {
+            click(scenario,"#plan [data-fc=open-id][data-cycle=theme-classic]")
+            click(scenario,"#fc-body .fc-settings summary")
         }
-        click(scenario,"#fc-body .fc-settings summary")
     }
 
     private fun setChoice(scenario: ActivityScenario<MainActivity>, name: String, value: String) {
@@ -319,9 +322,10 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             waitFor(scenario,"ForgeCycles.isOpen() && document.querySelectorAll('.cb-bar').length===18")
-            assertEquals("true", js(scenario,"document.querySelector('.cb-overview-hero h1').textContent==='Луч + Бок'"))
+            assertEquals("true", js(scenario,"document.querySelector('#fc-heading').textContent==='Луч + Бок' && document.querySelectorAll('.fh-blocks button').length===3"))
             assertEquals("true", js(scenario,"localStorage.getItem('forge_cycle_open_v1')==='old-cycle'"))
             captureWeb(scenario,"classic-plan-after")
+            click(scenario,"#forge-cycle .cb-chart-panel summary")
             click(scenario,"#forge-cycle [data-cb=jump][data-value='0']")
             waitFor(scenario,"document.querySelector('#fc-heading').textContent==='Неделя 1'")
             back()

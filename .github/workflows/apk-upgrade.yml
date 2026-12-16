@@ -54,6 +54,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: '11.6.2'
+            version_code: '33'
+            commit: ae6ef9884bbd87c4dec9e232d322aac546be01ef
+            api: 36
+            ci_artifact: '16906846679'
+            ci_run: '49594440824'
+            digest: 'ab36a9418bf1558f0d5f6ff8ff5361bc601832aa8eed030808f6bcc5b156107a'
           - version: '10.1.0'
             version_code: '12'
             commit: ce7d407d251ce5891b8f29bb15423f6afe2cde5f
