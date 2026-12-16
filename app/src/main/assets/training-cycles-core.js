@@ -310,6 +310,11 @@
       ...(s.motion==='eccentric'?{tempo:p.tempo}:{}), rest:p.rest??row.rest,notes:p.notes,
       rpe:p.rpe,rir:p.rir,origins,weight:p.weight??s.manual??null,percent:null,raw:null,basis:null};
     if (['band','body'].includes(s.motion) && result.weight===null) result.weight=0;
+    // Test weeks record attempts in the same journal. No work percentage is prescribed.
+    if (w.kind==='test' && ['test5','test1','competition'].includes(w.event)) {
+      result.weight=p.weight??null;
+      return result;
+    }
     const pct=s.motion==='hold'?p.effort:s.motion==='dynamic'?p.percent:null;
     const high=s.motion==='hold'?pct:p.high??pct;
     if (!basis || !pct || s.pick==='manual' || p.weight!=null || s.motion==='hold' && result.seconds!==basis.seconds) return result;
@@ -406,7 +411,13 @@
     const before=sessions(original,workouts,active);
     // Keep a stable day ID across reordering/replacement. A different program never inherits a result.
     let serial=Math.max(...original.days.map(d=>+d.id.slice(1)),...Object.values(original.locks).map(v=>+v.dayId.slice(1)))+1;
-    for (const d of next.days) d.id=original.days.find(old=>old.key===d.key)?.id??'d'+serial++;
+    const previousRows = new Map(original.days.flatMap(day=>day.rows.map(row=>[row.key,row.id])));
+    const pinnedRows=Object.values(original.locks).flatMap(pin=>pin.rows.map(r=>+r.rowId.slice(1)));
+    let nextRow = Math.max(-1,...pinnedRows,...Array.from(previousRows.values(),id=>+id.slice(1)))+1;
+    for (const d of next.days) {
+      d.id=original.days.find(old=>old.key===d.key)?.id??'d'+serial++;
+      for (const row of d.rows) row.id=previousRows.get(row.key)??'e'+nextRow++;
+    }
     next.schedule={};
     for (const item of before) {
       const currentDay=next.days.some(d=>d.id===item.day.id);
@@ -464,6 +475,12 @@
     return {value,before,message:'Два занятия выше цели с запасом. На следующий блок можно повысить тренировочный максимум на один шаг, до 2,5%.'};
   }
 
+  const presetLimit = base => ['oneRM', 'estimatedOneRM', 'hold'].includes(base.type) ? 85 : 95;
+  function presetWeight(base, step, calculated) {
+    const cap = (base.adjustedValue ?? base.value) * (presetLimit(base) / 100);
+    return calculated.weight > cap ? tidy(Math.floor(cap / step) * step) : calculated.weight;
+  }
+
   function plannedLoad(cycle, index, row) {
     if (cycle.version===2) return loadV2(cycle,index,row);
     const savedBase = row.selected ? cycle.bases[basisKey(row)] : null;
@@ -473,16 +490,18 @@
     const field = durationKey(row);
     if (!row.selected) return { ...row.original, sets: saved.sets ?? row.original.sets,
       [field]: saved[field] ?? row.original[field], weight: saved.weight ?? row.original.weight, percent: null, raw: null, basis: null };
+    // An explicit one-week weight is independent of the stored maximum.
+    const manual=cycle.weeks[index].manualWeights?.[row.id];
     const plan = presetVolume(cycle, index, base?.type || (seconds ? 'hold' : 'trainingMax'), row.original);
     const percent = saved.percent ?? plan.percent;
     const result = { sets: saved.sets ?? plan.sets, percent, ...(seconds
       ? { unit: 'seconds', seconds: saved.seconds ?? base?.seconds ?? null }
       : { reps: saved.reps ?? plan.reps }) };
+    if(manual!=null)return {...result,percent:null,raw:null,weight:manual,basis:null};
     const value = base?.adjustedValue ?? base?.value;
     const calc = base && calculate(value, percent, cycle.step);
-    const cap = ['oneRM', 'estimatedOneRM', 'hold'].includes(base?.type) ? .85 : .95;
-    const weight = calc && cycle.preset && saved.percent === undefined && calc.weight > value * cap
-      ? tidy(Math.floor(value * cap / cycle.step) * cycle.step) : calc?.weight;
+    const weight = calc && cycle.preset && saved.percent === undefined
+      ? presetWeight(base, cycle.step, calc) : calc?.weight;
     return { ...result, raw: calc?.raw ?? null, weight: weight ?? null, basis: base || null };
   }
 
@@ -541,7 +560,17 @@
     const remaining = dayNumber(endDate(cycle)) - dayNumber(cycle.start) - week * 7 + 1;
     const from = ((dayNumber(cycle.start) + 3) % 7 + 7) % 7; // Thursday, January 1, 1970.
     const days = cycle.days.map((day, index) => ({ day, offset: day.weekday < 0 ? Math.min(index, 6) : (day.weekday - from + 7) % 7 }));
-    if (cycle.version===2) return cycle.weeks[week].kind==='rest' ? [] : days.filter(d=>d.offset<remaining);
+    if (cycle.version===2) {
+      const w=cycle.weeks[week];
+      if (w.kind==='rest')return [];
+      if (w.kind==='test'&&w.event==='competition'&&dateOK(cycle.config.eventDate)) {
+        const meet=dayNumber(cycle.config.eventDate)-dayNumber(cycle.start)-week*7;
+        if(meet>=0 && meet<7 && meet<remaining) {
+          for(const d of days)if(d.day.programId.startsWith('strength-'))d.offset=meet;
+        }
+      }
+      return days.filter(d=>d.offset<remaining);
+    }
     if (remaining >= 7) return days;
     const available = days.filter(item => item.offset < remaining);
     // A short final week still schedules one day per selected program.
@@ -561,6 +590,7 @@
     }
     const live = active?.trainingCycle;
     const activeKey = live?.cycleId === cycle.id ? sessionKey(live.week, live.dayId) : null;
+    const pinned=cycle.version===2 || (cycle.locks && cycle.cutoff);
     const planned=cycle.weeks.flatMap((_, week) => {
       const scheduled = scheduledDays(cycle, week);
       for (const day of cycle.days) {
@@ -579,8 +609,8 @@
           snapshot, workout,
         };
       });
-    }).filter(s=>cycle.version!==2 || (!cycle.locks[s.key] && s.date>=cycle.cutoff));
-    if (cycle.version===2) for (const [key,pin] of Object.entries(cycle.locks)) {
+    }).filter(s=>!pinned || (!cycle.locks[s.key] && s.date>=cycle.cutoff));
+    if (pinned) for (const [key,pin] of Object.entries(cycle.locks)) {
       const workout=completed.get(key);
       const snap=workout?.trainingCycle || (activeKey===key ? live : pin);
       planned.push({key,week:snap.week,date:snap.date,day:{id:snap.dayId,name:snap.dayName,programId:snap.programId,rows:snap.rows},
@@ -595,7 +625,7 @@
     for (const session of pending) {
       if (session.state !== 'pending') continue;
       for (const row of session.day.rows) {
-        if (row.selected && !(plannedLoad(cycle, session.week, row).weight > 0)) missing.add(row.name);
+        if (!session.snapshot && row.selected && !(plannedLoad(cycle, session.week, row).weight > 0)) missing.add(row.name);
       }
     }
     return [...missing];
@@ -610,7 +640,7 @@
         return {
           rowId: row.id, name: row.name, ...(row.exerciseId ? { exerciseId: row.exerciseId } : {}),
           ...(cycle.version===2?{key:row.key}:{}),
-          basisKey: cycle.version===2 ? (load.basis?row.id:null) : row.selected ? basisKey(row) : null,
+          basisKey: cycle.version===2 ? (load.basis?row.id:null) : load.basis ? basisKey(row) : null,
           ...load, ...(load.basis ? { basis: { ...load.basis }, step: load.step??cycle.step } : {}),
         };
       }),
@@ -728,7 +758,13 @@
     if (rows.size > limits.rows) return false;
     if (!Object.entries(cycle.bases).every(([key, base]) => (rows.has(key) || groups.has(key)) && validBasis(base))) return false;
     if (cycle.version===2 && !validBuilder(cycle)) return false;
+    if (cycle.version===1 && (cycle.locks!==undefined || cycle.cutoff!==undefined)) {
+      if (!dateOK(cycle.cutoff) || !record(cycle.locks) || !Object.entries(cycle.locks).every(([key,v])=>
+        validSnapshot(v) && v.version===1 && v.cycleId===cycle.id && key===sessionKey(v.week,v.dayId) &&
+        v.week<cycle.weeks.length && v.date>=cycle.start && v.date<=endDate(cycle))) return false;
+    }
     if (cycle.version===1 && !cycle.weeks.every(week => record(week) && (week.kind === null || kinds.includes(week.kind)) &&
+      (week.manualWeights===undefined || record(week.manualWeights) && Object.entries(week.manualWeights).every(([id,n])=>rows.has(id)&&range(n,0,limits.weight))) &&
       record(week.loads) && Object.entries(week.loads).every(([key, update]) => rows.has(key) && record(update) &&
         Object.entries(update).every(([field, value]) => {
           if (field === 'sets') return integer(value, 1, limits.sets);
@@ -760,7 +796,12 @@
       if (!/^[be]\d+$/.test(row.basisKey) || !validBasis(row.basis) ||
           (row.basis.type === 'hold') !== (row.unit === 'seconds')) return false;
       const calculated = calculate(row.basis.adjustedValue ?? row.basis.value, row.percent, row.step);
-      return calculated !== null && row.weight > 0 && row.weight === calculated.weight && row.raw === calculated.raw;
+      // V1 stored the effective weight without storing whether the percentage
+      // came from a preset. Recognize its exact capped rounding, not a tolerance.
+      return calculated !== null && row.weight > 0 && row.raw === calculated.raw &&
+        (row.weight === calculated.weight ||
+          (row.percent <= presetLimit(row.basis) &&
+            row.weight === presetWeight(row.basis, row.step, calculated)));
     });
   }
 

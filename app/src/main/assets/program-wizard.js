@@ -9,6 +9,16 @@
   const button = (action, label, primary = false, value = '') =>
     `<button type="button" class="fp-btn ${primary ? 'primary' : ''}" data-program-wizard="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
   let draft;
+  let editorReturn;
+
+  // Navigation context is transient. Never write a cycle id into a saved program.
+  function editorClosed(programId){
+    if(!editorReturn || editorReturn.programId!==programId)return;
+    const {cycleId}=editorReturn;
+    editorReturn=null;
+    const program=state.programs.find(p=>p.id===programId);
+    ForgeCycles.continueWithProgram(cycleId,program);
+  }
 
   function close() {
     window.ForgeNavigation?.markSaved('modalback');
@@ -16,8 +26,8 @@
     draft = null;
   }
 
-  function open() {
-    draft = { step: 'entry', goal: 'strength', count: 3, days: [], day: 0, name: 'Моя программа' };
+  function open(cycleId) {
+    draft = { cycleId, step: 'entry', goal: 'strength', count: 3, days: [], day: 0, name: 'Моя программа' };
     render(true);
   }
 
@@ -50,7 +60,7 @@
       },
       review: () => `<h3>4. Проверь программу</h3>
         <label class="field"><span>Название программы</span><input id="forgeWizardName" maxlength="90" value="${esc(draft.name)}"></label>
-        <p>Начальный план: по 3 подхода, по ${goal.reps} повторений. Рабочий вес укажи по своим возможностям перед первым подходом.</p>
+        <p>Начни с 3 подходов по ${goal.reps} повторений. Рабочий вес укажи по своим возможностям перед первым подходом.</p>
         ${draft.days.map(day => `<div class="fp-card"><strong>${esc(day.day)} · ${esc(day.name)}</strong>
           <p>${day.exercises.map(esc).join(' · ')}</p></div>`).join('')}
         ${button('save', 'Сохранить программу', true)}`,
@@ -87,7 +97,13 @@
   }
 
   function back() {
-    if (!$('forgeProgramWizard') || !$('modalback').classList.contains('show') || !draft || draft.step === 'entry') return false;
+    if (!$('forgeProgramWizard') || !$('modalback').classList.contains('show') || !draft) return false;
+    if(draft.step==='entry'){
+      if(!draft.cycleId)return false;
+      const id=draft.cycleId;
+      close();
+      return ForgeCycles.continueWithProgram(id);
+    }
     if (draft.step === 'exercises' && draft.day > 0) draft.day--;
     else draft.step = { goal: 'entry', days: 'goal', exercises: 'days', review: 'exercises', templates: 'entry' }[draft.step];
     render();
@@ -103,8 +119,10 @@
     if (!program.name) return toast('Введи название программы');
     try { forgeCommitDiary({ ...state, programs: [...state.programs, program] }); }
     catch { return toast('Не удалось сохранить программу'); }
+    const id=draft.cycleId;
     close();
     renderAll();
+    if(id&&ForgeCycles.continueWithProgram(id,program))return;
     n8OpenProgram(program.id);
     window.ForgeAnalytics?.('program_created');
     toast('Программа сохранена. Назначь её на неделю из редактора.');
@@ -128,9 +146,24 @@
     if (action === 'open') return open();
     if (!draft || !target.closest('#forgeProgramWizard')) return;
     if (action === 'back') return back();
-    if (action === 'empty') { close(); return n8NewProgram(); }
-    if (action === 'import') { close(); return ForgeTrainingImport.open(); }
-    if (action === 'use') { close(); return n8UseTemplate(Number(value)); }
+    if (action === 'empty') {
+      const id=draft.cycleId;
+      close();
+      const programId=n8NewProgram();
+      editorReturn=id?{cycleId:id,programId}:null;
+      return;
+    }
+    if (action === 'import') {
+      const id=draft.cycleId;
+      close();
+      // Imported programs still require an explicit choice in the cycle.
+      return ForgeTrainingImport.open(id?()=>ForgeCycles.continueWithProgram(id):undefined);
+    }
+    if (action === 'use') {
+      const id=draft.cycleId;
+      close();
+      return n8UseTemplate(Number(value),id);
+    }
     if (action === 'save') return save();
     if (action === 'add' || action === 'remove') {
       const exercise = draft.days[draft.day].exercises;
@@ -153,5 +186,5 @@
     draft.step = action;
     render();
   });
-  window.ForgeProgramWizard = { open, back };
+  window.ForgeProgramWizard = { open, back, editorClosed };
 })();

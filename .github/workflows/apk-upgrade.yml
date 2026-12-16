@@ -54,6 +54,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: '11.7.0'
+            version_code: '34'
+            commit: b6b6cc183aab28e3bf82959977a7aa589cdb87ca
+            api: 36
+            ci_artifact: '16998671613'
+            ci_run: '49794774996'
+            digest: '2499b09926d815219ae2e9634d688983cd14b450a76863e2ed9a40f8a33575cb'
           - version: '11.6.2'
             version_code: '33'
             commit: ae6ef9884bbd87c4dec9e232d322aac546be01ef
@@ -219,7 +226,7 @@ jobs:
           done
           exit 1
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 14
+        timeout-minutes: 22
         env:
           BASE_VERSION_CODE: ${{ matrix.version_code }}
         with:

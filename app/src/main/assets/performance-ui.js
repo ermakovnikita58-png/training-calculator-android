@@ -17,7 +17,31 @@
     window.AndroidBridge?.restDeadline?.(state.active && rest.running ? rest.until : 0);
   }
   const paths={pen:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',swap:'M3 7h17l-4-4M21 17H4l4 4',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',home:'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9',workout:'M3 8v8M6 5v14M18 5v14M21 8v8M6 12h12',nutrition:'M5 3v6c0 2 4 2 4 0V3M7 11v10M17 3c-4 4-4 9 0 9h2M19 3v18',plan:'M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 17h6',progress:'M4 20V4M4 20h17M7 15l4-5 4 2 5-7',user:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 8 0 0 1 16 0v2',settings:'m10 3-1 3-3 1-3 3 2 3-1 3 3 3 3-1 3 2 3-2 3 1 3-3-1-3 2-3-3-3-3-1-1-3zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',arrow:'M5 12h14M13 6l6 6-6 6',plus:'M12 4v16M4 12h16',weight:'M4 7h16l-2 14H6zM9 7a3 3 0 0 1 6 0M12 12v4',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',book:'M4 3h12a4 4 0 0 1 4 4v14H7a3 3 0 0 1 0-6h13M4 3v15M8 7h8',check:'m4 12 5 5L20 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6v6l4 2',back:'m15 5-7 7 7 7',close:'m6 6 12 12M18 6 6 18'};
-  const icon=name=>`<svg class="fp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.arrow}"/></svg>`;
+  Object.assign(paths,{
+    block:'M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
+    deload:'M12 3v15M5 11l7 7 7-7M5 22h14',rest:'M7 5h3v14H7zM14 5h3v14h-3z',
+    test:'M12 2l3 6 6.5 1-4.8 4.7 1.2 6.8-5.9-3.2-5.9 3.2 1.2-6.8L2.5 9 9 8z',
+    competition:'M5 22V3m0 1q4-3 8 0t7 0v10q-3 3-7 0t-8 0',
+    taper:'M4 5l15 14M8 19h11V8',heavy:'M12 21V4m-7 7 7-7 7 7',
+    volume:'M4 20v-4m5 4v-9m5 9V7m5 13V3',speed:'M14 2 4 14h7l-1 8 10-12h-8z',
+    medal:'M6 4h12v5a6 6 0 0 1-12 0zM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v6m-4 0h8',
+    calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M8 3v4M16 3v4',
+    barbell:'M2 10v4m3-7v10M8 5v14m0-7h8m0-7v14m3-12v10m3-7v4',
+    cable:'M4 21V4h12m4 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 7v7m-4 3 4-3 4 3M2 21h7',
+    kettlebell:'M8 9C3 0 21 0 16 9M12 8a7 7 0 0 1 4 13H8a7 7 0 0 1 4-13z',
+    bench:'M3 15h18v3H3zM6 18v3m12-3v3M5 15V4M3 7h15m-4-3v6m3-5v4',
+    pull:'M2 4h20M6 4v5l6 4 6-4V4M12 13v8M10 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+    hand:'M6 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-10 5L3 14q-1-3 2-2l3 3',
+    launch:'M6 3l14 9-14 9z',chevron:'m9 5 7 7-7 7',settings:'M4 6h7m4 0h5M4 12h1m4 0h11M4 18h10m4 0h2M11 4v4h4V4zM5 10v4h4v-4zM14 16v4h4v-4z'
+  });
+  const icon=name=>`<svg width="24" height="24" class="fp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.arrow}"/></svg>`;
+  function movementIcon(row){
+    const n=row.name||'';
+    const key=row.unit==='seconds'?'clock':/подтягив/i.test(n)?'pull':/гир[яеюиь]/i.test(n)?'kettlebell':
+      /блок|кроссовер|канат/i.test(n)?'cable':/жим.*л[её]жа|скамь/i.test(n)?'bench':
+      /штанг|становая/i.test(n)?'barbell':/кист|пальц|пронац|отведени|луч|бок/i.test(n)?'hand':'workout';
+    return icon(key);
+  }
   const button=(action,text,params=[],kind='',ico='')=>`<button type="button" class="fp-btn ${kind}" data-fp-action="${action}" data-fp-params="${esc(JSON.stringify(params))}">${ico?icon(ico):''}${esc(text)}</button>`;
   const heading=(eyebrow,title,sub='')=>`<div class="fp-eyebrow">${esc(eyebrow)}</div><h1 class="n8-heading">${esc(title)}</h1>${sub?`<p class="n8-sub">${esc(sub)}</p>`:''}`;
   const section=(title,action='')=>`<div class="fp-section"><h2>${esc(title)}</h2>${action}</div>`;
@@ -43,6 +67,7 @@
     const quickFood='<button type="button" class="fp-btn primary" data-quick-food="open">Записать питание</button>';
     const next=active?action(active.name,'В процессе','Продолжи с сохранённого подхода.',button('start','Продолжить тренировку',[],'primary','workout')):
       cycle?action(cycle.session.day.name,'Цикл · занятие '+label(cycle.session.date),'Посмотри плановые подходы и дату следующего занятия.','<button type="button" class="fp-btn primary" data-fc="open-id" data-cycle="'+esc(cycle.cycle.id)+'">Открыть план цикла</button>'):
+      pl().active?action(PL_CYCLES[pl().cycle].name,'Силовой цикл · неделя '+(pl().week+1),'Открой расписание и выбери тренировку.','<button type="button" class="fp-btn primary" data-fc="strength" data-index="'+pl().cycle+'">Открыть план цикла</button>'):
       training(plans[wi])?action(plans[wi].name,'Сегодня',plans[wi].focus||'Тренировка по программе',button('start','Начать тренировку',[],'primary','workout')):
       !tot.rows.length?action('Питание сегодня','Дневник','Повтори знакомый приём пищи или найди продукты.',quickFood):
       action('Недельный обзор','Прогресс','Сравни две недели тренировок, массы и записей питания.',weekly);
@@ -196,9 +221,9 @@
     const target=container.querySelector('.n8-surface'),prev=history().flatMap(w=>(w.sets||[]).filter(s=>window.ForgeProductCore.exerciseMatches(chosen,s)&&s.done!==false&&s.type!=='warmup').map(s=>({...s,date:day(w.date)}))).slice(0,3);
     if(target){target.insertAdjacentHTML('afterbegin',`<div class="fp-caption" id="fp-previous-result">${prev.length?'Ранее: '+prev.map(s=>`${fmt(s.weight,1)} кг × ${(s.unit==='seconds'?fmt(s.seconds)+' с':fmt(s.reps))} (${label(s.date)})`).map(esc).join(' · '):'Первое выполнение в этом дневнике — предыдущих результатов пока нет.'}</div>`);target.insertAdjacentHTML('beforeend',`<div class="fp-actions" style="margin-top:16px">${button('replaceExercise','Заменить',[],'quiet')}${button('removeSet','Удалить последний подход',[],'quiet')}</div>`);}
     const titleRow=target?.querySelector('.n8-row');if(titleRow){titleRow.className='fp-current-heading';titleRow.innerHTML=`<img src="${esc(ForgeArt.source(chosen.name)||ForgeArt.missingData(chosen.name))}" alt="${esc(chosen.name)}"><div><div class="fp-eyebrow">${V.index()+1} / ${a.exercises.length}</div><h2>${esc(chosen.name)}</h2></div>${button('exerciseCard','',[chosen.name],'quiet','book').replace('type="button"','type="button" aria-label="Техника упражнения"')}`;}
-    if(target && a.trainingCycle?.version===2 && window.ForgeCycles?.detailLoad){
+    if(target && a.trainingCycle && window.ForgeCycles?.detailLoad){
       const planned=a.trainingCycle.rows.find(r=>r.rowId===chosen.cycleRowId);
-      if(planned)target.insertAdjacentHTML('beforeend','<p class="fp-caption">План · '+esc(window.ForgeCycles.detailLoad(planned))+'</p>');
+      if(planned)target.insertAdjacentHTML('afterbegin','<details class="gs-work-plan"><summary>'+movementIcon(planned)+'<span>'+esc(a.trainingCycle.name)+' · неделя '+(a.trainingCycle.week+1)+'</span></summary><p>'+esc(window.ForgeCycles.detailLoad(planned))+'</p></details>');
     }
     window.ForgeQuickLog?.decorate(target,a,chosen);
     const strip=container.querySelector('.n8-exstrip'),section=container.querySelector('.n8-section');
@@ -336,7 +361,7 @@
     const numbers=$('workout').querySelectorAll('.n8-step b');
     if(s&&numbers.length===2){numbers[0].textContent=s.weight??'—';numbers[1].textContent=s[ex.unit==='seconds'?'seconds':'reps']??'—';}updateChrome();return true;
   }
-  window.ForgePerformance={persist,updateSetView,showToday(){if(prefs.date!==today()){prefs.date=today();persist();renderNutrition();}},snapshot:()=>({...prefs}),render:()=>renderAll()};
+  window.ForgePerformance={icon,movementIcon,persist,updateSetView,showToday(){if(prefs.date!==today()){prefs.date=today();persist();renderNutrition();}},snapshot:()=>({...prefs}),render:()=>renderAll()};
   installChrome();renderAll();updateChrome();
   addEventListener('pagehide',persist);
   setInterval(()=>{const el=document.querySelector('[data-fp-workout-clock]');if(el&&state.active){const mins=Math.max(0,Math.floor((Date.now()-(state.active.start||Date.now()))/60000)),sets=state.active.exercises.flatMap(e=>e.sets);el.textContent=`${mins} мин · ${sets.filter(s=>s.done).length} из ${sets.length} подходов`;}},1000);

@@ -84,13 +84,16 @@ async function check(browser,width,large){
     assert.equal(await page.evaluate(()=>state.programs.length),2);
     assert.deepEqual(await page.evaluate(()=>state.workouts),old[2]);
     await tool();await shot('hub');
+    const cb=name=>el('#forge-cycle [data-cb="'+name+'"]').first().click();
     for(let i=0;i<4;i++){
       await el('#cycles [data-fc=strength]').nth(i).click();
       assert.equal(await el('.fh-weeks button').count(),[10,8,8,4][i]);
       if(i===0){
         await shot('strength');await fc('maxima').click();await back();
-        await fc('weights').click();await el('#fc-body [name=sq]').fill('42.5');
-        await fc('strength-save').click();assert.equal(await page.evaluate(()=>state.strength.overrides['0:0:sq']),42.5);
+        await fc('weights').click();await el('#fc-body [name=weight]').fill('42.5');
+        await cb('forward');await cb('launch');
+        assert.equal(await page.evaluate(()=>ForgeCycleModel.plannedLoad(state.trainingCycles[0],0,state.trainingCycles[0].days[0].rows[0]).weight),42.5);
+        await fc('close').click();await el('#cycles .fh-blocks [data-fc=strength]').first().click();
       }
       await el('.fh-weeks button').last().click();
       assert.match(await el('.fh-week-head').innerText(),[/Тест 5ПМ/,/Разгрузка/,/Тест 1ПМ/,/Соревнования/][i]);
@@ -99,22 +102,22 @@ async function check(browser,width,large){
     }
     await el('#cycles [data-cycle=draft]').click();await shot('legacy-draft');
     await el('#fc-body [data-cb=plan]').click();await el('[data-load-field][name=weight]').fill('30');
-    await fc('classic-save').click();
+    await cb('forward');await cb('launch');
     assert.equal(await page.evaluate(()=>state.trainingCycles.find(c=>c.id==='draft').weeks[0].loads.e0.weight),30);
     await fc('close').click();
     await el('#cycles [data-cycle=saved]').click();await shot('saved');
     assert.match(await el('#fc-body').innerText(),/20 с/);
-    await el('#fc-body summary').filter({hasText:'Настройки недели'}).click();await fc('copy-week').click();
-    assert.equal(await page.evaluate(()=>state.trainingCycles[0].weeks[1].loads.e0.percent),60);
+    await cb('plan');await el('.gs-week-tools summary').click();await fc('copy-week').click();
+    await cb('forward');await cb('launch');
+    assert.equal(await page.evaluate(()=>state.trainingCycles.find(c=>c.id==='saved').weeks[1].loads.e0.percent),60);
     await fc('close').click();
-    await el('#cycles [data-fc=new]').click();
+    await el('#cycles [data-fc=new]').click();await fc('scratch').click();
     await el('#fc-body [name=mode]').selectOption('repeat');
     for(const [name,value] of Object.entries({work:7,off:1,repeats:2,'repeat-taper':2}))await el('#fc-body [name='+name+']').fill(String(value));
-    const cb=name=>el('#forge-cycle [data-cb="'+name+'"]').first().click();
-    await cb('forward');await cb('draft');
+    await cb('forward');await el('[name=program-v2]').first().check();await cb('forward');await cb('draft');
     await el('#cycles [data-fc=resume-card]').click();await shot('new-draft');
     await fc('continue-builder').click();await cb('forward');
-    await el('[name=program-v2]').first().check();await cb('forward');await cb('launch');
+    await cb('launch');
     assert.equal(await el('#fc-body .fh-blocks button').count(),3);
     await shot('new');
     await el('#fc-body .fh-blocks button').nth(1).click();
