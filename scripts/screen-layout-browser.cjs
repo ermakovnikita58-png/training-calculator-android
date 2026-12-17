@@ -163,8 +163,27 @@ async function check(browser, [width,height,size]) {
     assert.equal(await p.evaluate(()=>state.programs.length),3,'do not duplicate an existing arm copy');
     await back();
     await scene(p,'workout');await bottom('workout',true);
+    // Check the actual scroll owner of each modal. It can be a sheet nested
+    // inside an overlay, or a full-height editor with its own fixed footer.
+    for(const name of ['program','new-program','day','picker','cycle','exercise','recipes','recipe',
+                       'portion','maxima','weight','custom-food','categories']){
+      await scene(p,name);
+      const measured=await p.evaluate(()=>{
+        const id=ForgeNavigation.inspect().overlay,root=document.getElementById(id);
+        if(!root || !root.getClientRects().length)return null;
+        const gaps=[];
+        for(const box of [root,...root.querySelectorAll('*')]){
+          if(!box.offsetHeight||box.scrollHeight<=box.clientHeight+1||!['auto','scroll'].includes(getComputedStyle(box).overflowY))continue;
+          box.scrollTop=box.scrollHeight;
+          const row=[...box.children].filter(v=>v.offsetHeight>1&&!['absolute','fixed'].includes(getComputedStyle(v).position)).at(-1);
+          if(row)gaps.push(Math.round(box.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom));
+        }
+        return {id,gaps};
+      });
+      assert.ok(measured && measured.gaps.every(g=>g>=-1 && g<=40),width+' '+name+' '+JSON.stringify(measured));
+    }
     assert.deepEqual(errors,[]);
-    console.log('PASS',width,'x',height,size,'·',ids.length,'screens + dock, Monday, layout, CRUD, offline and holds');
+    console.log('PASS',width,'x',height,size,'·',ids.length,'screens + dock + 13 overlays, Monday, layout, CRUD, offline and holds');
   } finally {await context.close();}
 }
 (async () => {
