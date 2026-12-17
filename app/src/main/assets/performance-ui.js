@@ -483,6 +483,7 @@
     if(s&&numbers.length===2){numbers[0].textContent=s.weight??'—';numbers[1].textContent=s[ex.unit==='seconds'?'seconds':'reps']??'—';}updateChrome();return true;
   }
   window.ForgePerformance={icon,movementIcon,persist,updateSetView,showToday(){if(prefs.date!==today()){prefs.date=today();persist();renderNutrition();}},snapshot:()=>({...prefs}),render:()=>renderAll()};
+  window.addEventListener('forge-screen-layout-restored',()=>{renderHome();renderPlan();});
   installChrome();renderAll();updateChrome();
   addEventListener('pagehide',persist);
   setInterval(()=>{const el=document.querySelector('[data-fp-workout-clock]');if(el&&state.active){const mins=Math.max(0,Math.floor((Date.now()-(state.active.start||Date.now()))/60000)),sets=state.active.exercises.flatMap(e=>e.sets);el.textContent=`${mins} мин · ${sets.filter(s=>s.done).length} из ${sets.length} подходов`;}},1000);

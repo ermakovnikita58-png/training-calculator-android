@@ -12,6 +12,8 @@
     diagnostics: () => send('diagnostics'),
     scanBarcode: () => send('scanBarcode'),
     preferences: () => send('preferences'),
+    readScreenLayout: () => send('readScreenLayout'),
+    saveScreenLayout: (payload, revision) => send('saveScreenLayout', { payload, revision }),
     analyticsConsent: enabled => send('analyticsConsent', { enabled }),
     crashConsent: enabled => send('crashConsent', { enabled }),
     notificationConsent: enabled => send('notificationConsent', { enabled }),
@@ -33,6 +35,7 @@
     try {
       const result = JSON.parse(data);
       if (result.kind.startsWith('cloud')) window.ForgeCloudSession?.(result);
+      else if (result.kind === 'screenLayout' || result.kind === 'screenLayoutSaved') window.ForgeScreenLayout?.receive(result);
       else window.ForgeDevice?.receive(result);
     } catch {}
   };

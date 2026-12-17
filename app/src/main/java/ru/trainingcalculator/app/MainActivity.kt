@@ -341,6 +341,7 @@ class MainActivity : ComponentActivity() {
                 updateBackCallback()
             }
             "preferences" -> reportPreferences(reply)
+            "readScreenLayout", "saveScreenLayout" -> screenLayoutMessage(message, reply)
             "storeCloudSession", "readCloudSession" -> sessionMessage(message, reply)
             "googleSignIn" -> signInWithGoogle(message, reply)
             "cancelGoogleSignIn" -> googleSignInJob?.cancel()
@@ -479,6 +480,34 @@ class MainActivity : ComponentActivity() {
             .put("notifications", RestReminder.enabled(this) && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled())
             .put("camera", checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         runCatching { reply.postMessage(report.toString()) }
+    }
+
+    // WebView can batch localStorage writes beyond a force-stop. Confirm a
+    // small, separate settings write on disk, without touching the diary.
+    private fun screenLayoutMessage(message: JSONObject, reply: JavaScriptReplyProxy) {
+        val read = message.optString("action") == "readScreenLayout"
+        val payload = message.optString("payload")
+        val revision = message.optLong("revision", 0)
+        storageWorker.execute {
+            val result = JSONObject()
+            val prefs = applicationContext.getSharedPreferences("forge_screen_layout", MODE_PRIVATE)
+            if (read) {
+                result.put("kind", "screenLayout")
+                    .put("payload", runCatching { prefs.getString("v1", null) }.getOrNull())
+            } else {
+                val saved = runCatching {
+                    require(payload.length in 1..524288 && revision > 0)
+                    val layout = JSONObject(payload)
+                    require(layout.getInt("version") == 1 && layout.getLong("revision") == revision)
+                    require(layout.keys().asSequence().all {
+                        it in setOf("version", "revision", "home", "plan", "ready", "templates")
+                    })
+                    prefs.edit().putString("v1", payload).commit()
+                }.getOrDefault(false)
+                result.put("kind", "screenLayoutSaved").put("revision", revision).put("ok", saved)
+            }
+            runOnUiThread { post(reply, result) }
+        }
     }
 
     private fun checkpointMessage(message: JSONObject, reply: JavaScriptReplyProxy) {

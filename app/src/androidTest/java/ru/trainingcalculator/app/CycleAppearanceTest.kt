@@ -661,6 +661,11 @@ class CycleAppearanceTest {
             screen(scenario,"layout-customize",400)
             click(scenario,"$sheet [data-fp-action=saveOrder]")
             waitFor(scenario,"!document.querySelector('#fp-home-food')")
+            waitFor(scenario,"ForgeScreenLayout.saved")
+            val saved = context.getSharedPreferences("forge_screen_layout",android.content.Context.MODE_PRIVATE)
+            val layout = JSONObject(requireNotNull(saved.getString("v1",null)))
+            assertEquals("food",layout.getJSONObject("home").getJSONArray("hidden").getString(0))
+            assertEquals("Сила на три дня",layout.getJSONObject("templates").getJSONObject("basic-strength").getString("name"))
         }
     }
 
@@ -680,6 +685,16 @@ class CycleAppearanceTest {
             click(scenario,"#fp-program-sheet .fp-eye[aria-pressed=false]")
             click(scenario,"#fp-program-sheet [data-fp-action=saveOrder]")
             waitFor(scenario,"document.querySelectorAll('#plan [data-ready]').length===6")
+            waitFor(scenario,"ForgeScreenLayout.saved")
+            // Exercise the exact case where the WebView cache did not make
+            // it to disk, independently of the speed of this emulator.
+            js(scenario,"localStorage.removeItem('forge_screen_layout_v1')")
+            scenario.recreate()
+            ready(scenario)
+            js(scenario,"showPage('plan')")
+            waitFor(scenario,"""document.querySelector('#plan [data-ready]')?.dataset.ready==='hypertrophy' &&
+                document.querySelector('#plan [data-ready=basic-strength] h3')?.textContent==='Сила на три дня' &&
+                !!localStorage.getItem('forge_screen_layout_v1') && !document.querySelector('#fp-home-food')""")
         }
     }
 

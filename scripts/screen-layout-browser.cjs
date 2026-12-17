@@ -163,6 +163,33 @@ async function check(browser, [width,height,size]) {
     assert.equal(await p.evaluate(()=>state.programs.length),3,'do not duplicate an existing arm copy');
     await back();
     await scene(p,'workout');await bottom('workout',true);
+    if(width===400){
+      // Simulate a missing WebView cache after a process kill and a delayed
+      // read of an old revision. The Android instrumentation uses real prefs.
+      await p.addInitScript(()=>{
+        window.ForgeNative={postMessage(raw){
+          const msg=JSON.parse(raw);
+          const send=data=>queueMicrotask(()=>ForgeNative.onmessage({data:JSON.stringify(data)}));
+          if(msg.action==='readScreenLayout')send({kind:'screenLayout',payload:sessionStorage.getItem('test-native')});
+          if(msg.action==='saveScreenLayout'){
+            sessionStorage.setItem('test-native',msg.payload);
+            send({kind:'screenLayoutSaved',ok:true,revision:msg.revision});
+          }
+        }};
+      });
+      await reboot();await page('home');
+      const old=await p.evaluate(()=>sessionStorage.getItem('test-native'));
+      assert.ok(old);
+      await fold('home-rhythm');
+      await p.evaluate(old=>{
+        ForgeNative.onmessage({data:JSON.stringify({kind:'screenLayout',payload:old})});
+        localStorage.removeItem('forge_screen_layout_v1');
+      },old);
+      await reboot();await page('home');
+      assert.ok(await p.evaluate(()=>ForgeScreenLayout.saved && ForgeScreenLayout.collapsed('home','rhythm')));
+      assert.equal(await one('#fp-home-rhythm').isVisible(),false);
+      await page('plan');assert.equal(await one('[data-ready=arm-luch] h3').textContent(),'Личный Луч');
+    }
     // Check the actual scroll owner of each modal. It can be a sheet nested
     // inside an overlay, or a full-height editor with its own fixed footer.
     for(const name of ['program','new-program','day','picker','cycle','exercise','recipes','recipe',

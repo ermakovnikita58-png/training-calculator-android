@@ -5,17 +5,42 @@
   const key='forge_screen_layout_v1';
   const record=v=>v && typeof v==='object' && !Array.isArray(v);
   const keys=v=>Array.isArray(v)?v.filter(k=>typeof k==='string'):[];
-  let config={};
+  let config={},confirmed=0;
+  const revision=value=>Number.isSafeInteger(value?.revision)&&value.revision>0?value.revision:0;
+  const bridge=window.AndroidBridge;
   try {
     const saved=JSON.parse(localStorage.getItem(key));
     if(record(saved)&&saved.version===1)config=saved;
   } catch { /* Corrupt display settings must not prevent opening the diary. */ }
 
+  function writeThrough(){
+    if(!bridge?.saveScreenLayout)return;
+    try { bridge.saveScreenLayout(JSON.stringify(config),revision(config)); }
+    catch { toast('Настройки остались только в памяти браузера.'); }
+  }
+  function receive(message){
+    if(message.kind==='screenLayoutSaved'){
+      if(message.ok)confirmed=Math.max(confirmed,revision(message));
+      else if(message.revision===revision(config))toast('Android не подтвердил запись настроек. Проверь свободное место.');
+      return;
+    }
+    let restored;
+    try { restored=JSON.parse(message.payload||'null'); } catch { return; }
+    const saved=record(restored)&&restored.version===1?revision(restored):0;
+    confirmed=Math.max(confirmed,saved);
+    // Never let an older asynchronous response undo a more recent change.
+    if(saved<revision(config)){writeThrough();return;}
+    if(saved===revision(config))return;
+    config=restored;
+    try { localStorage.setItem(key,JSON.stringify(config)); } catch {}
+    window.dispatchEvent(new Event('forge-screen-layout-restored'));
+  }
   function store(changes){
-    const value={...config,...changes,version:1};
+    const value={...config,...changes,version:1,revision:Math.max(Date.now(),revision(config)+1)};
     try {
       localStorage.setItem(key,JSON.stringify(value));
       config=value;
+      writeThrough();
       return true;
     } catch {
       alert('Настройки не сохранены. Проверь свободное место на устройстве.');
@@ -100,6 +125,8 @@
     return Array.from({length:7},(_,i)=>shift(today,i-offset));
   }
   window.ForgeScreenLayout=Object.freeze({
-    entries,visible,saveOrder,collapsed,toggle,removeTemplate,program,changeTemplate,edited,week
+    entries,visible,saveOrder,collapsed,toggle,removeTemplate,program,changeTemplate,edited,week,
+    receive,get saved(){return !bridge?.saveScreenLayout||confirmed===revision(config);}
   });
+  bridge?.readScreenLayout?.();
 })();
