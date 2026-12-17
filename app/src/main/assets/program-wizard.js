@@ -66,7 +66,7 @@
         ${button('save', 'Сохранить программу', true)}`,
       templates: () => `<h3>Готовые программы</h3>
         <p>Шаблон создаст отдельную программу. Затем её можно настроить.</p>
-        <div class="fp-product-panel">${ForgePerformanceViews.templates.map((item, i) => button('use', item.name, false, i)).join('')}</div>`
+        <div class="fp-product-panel">${ForgeScreenLayout.visible('ready').map(item => button('use',item.name,false,item.id)).join('') || '<p>Нет видимых шаблонов. В разделе «Программы» открой настройки готовых программ.</p>'}</div>`
     };
     $('modalTitle').textContent = 'Создать программу';
     $('modalBody').innerHTML = `<div id="forgeProgramWizard" class="fp-product-panel">${content[draft.step]()}
@@ -161,8 +161,10 @@
     }
     if (action === 'use') {
       const id=draft.cycleId;
+      const item=ForgeScreenLayout.visible('ready').find(t=>t.id===value);
+      if(!item)return;
       close();
-      return n8UseTemplate(Number(value),id);
+      return item.arm?ForgeCycles.addArmProgram(item.index,id):n8UseTemplate(item.index,id);
     }
     if (action === 'save') return save();
     if (action === 'add' || action === 'remove') {

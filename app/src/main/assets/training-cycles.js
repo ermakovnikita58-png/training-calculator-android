@@ -1474,53 +1474,69 @@
     openSaved(cycle);
   }
 
-  function templateCards() {
-    return ARM_PROGRAM_TEMPLATES.map((template, index) => card(
-      '<h3>' + esc(template.name) + '</h3><p class="fc-muted">Армрестлинг · ' + template.exercises.length + ' упражнений</p>' +
-      button('Открыть шаблон', 'template', 'data-index="' + index + '"'))).join('');
+  // Armwrestling templates share the catalogue and editor with the other
+  // programs. Materialise custom exercise IDs only after explicitly adding.
+  const armPrograms=()=>ARM_PROGRAM_TEMPLATES.map((t,index)=>({
+    id:t.id,index,name:t.name,arm:true,count:t.exercises.length
+  }));
+  function armProgram(index) {
+    const template=ARM_PROGRAM_TEMPLATES[index];
+    const rows=templateRows(template);
+    const exercises=rows.map(row=>row.matched||row.name);
+    const exerciseConfig=Object.fromEntries(rows.map((row,i)=>[exercises[i],
+      {sets:null,weight:null,...(row.unit?{unit:'seconds',seconds:null}:{reps:null})}]));
+    return {name:template.name,days:[{day:template.day,name:template.name,focus:'Армрестлинг',exercises,exerciseConfig}],
+      progression:{enabled:false,step:2.5}};
   }
-
   function templateRows(template) {
     const catalog = new Map(forgeRefreshCatalog().map(entry => [forgeClean(entry.name), entry.name]));
     return template.exercises.map(row => ({ ...row,
       matched: catalog.get(forgeClean(row.name)) || catalog.get(forgeClean(row.catalogName || '')),
     }));
   }
-
-  function renderTemplate(index) {
-    const template = ARM_PROGRAM_TEMPLATES[index];
-    heading.textContent = template.name;
-    const previous = state.programs.some(program => program.templateSource === template.id);
-    body.innerHTML = card('<h3>День 1 · ' + template.day + '</h3><ol class="fc-facts">' +
-      templateRows(template).map(row => '<li>' + esc(row.name) +
-        (row.unit ? ' · удержание' : '') + (!row.matched ? ' · своё упражнение' : '') + '</li>').join('') + '</ol>' +
-      '<p class="fc-muted">Подходы, нагрузка и повторы или секунды задаются в программе либо в плане цикла.</p>' +
-      button(previous ? 'Открыть мою копию' : 'Добавить в мои программы', 'template-save', '', true));
+  function existingCopy(id,revision){
+    return state.programs.find(p=>p.templateSource===id && p.templateRevision===revision);
   }
-
-  function saveTemplate(index) {
-    const template = ARM_PROGRAM_TEMPLATES[index];
-    const previous = state.programs.find(program => program.templateSource === template.id);
-    if (previous) { close(); return n8OpenProgram(previous.id); }
-    const rows = templateRows(template);
-    const customExercises = state.customExercises.slice();
-    const customExerciseDetails = { ...state.customExerciseDetails };
-    for (const row of rows) {
-      if (!row.matched && !customExercises.includes(row.name)) {
-        customExercises.push(row.name);
-        customExerciseDetails[row.name] = {id: 'custom-' + uid(), group: 'Предплечья', equipment: 'Другое'};
-      }
+  function renderTemplate(index) {
+    const {id}=ARM_PROGRAM_TEMPLATES[index];
+    const program=ForgeScreenLayout.program(id);
+    heading.textContent=program.name;
+    const previous=existingCopy(id,program.revision);
+    const catalog=new Set(forgeRefreshCatalog().map(entry=>entry.name));
+    body.innerHTML=program.days.map((d,i)=>card(
+      '<h3>День '+(i+1)+' · '+esc(d.day||d.name)+'</h3><ol class="fc-facts">'+
+      d.exercises.map(name=>'<li>'+esc(name)+
+        (d.exerciseConfig?.[name]?.unit==='seconds'?' · удержание':'')+(!catalog.has(name)?' · своё упражнение':'')+'</li>').join('')+
+      '</ol>')).join('')+note('Подходы, нагрузка и повторы или секунды задаются в программе либо в плане цикла.')+
+      button(previous?'Открыть мою копию':'Добавить в мои программы','template-save','',true);
+  }
+  function saveTemplate(index,cycleId) {
+    const {id}=ARM_PROGRAM_TEMPLATES[index];
+    const draft=ForgeScreenLayout.program(id);
+    const previous=existingCopy(id,draft.revision);
+    if(previous){
+      close();
+      if(cycleId && continueWithProgram(cycleId,previous))return;
+      return n8OpenProgram(previous.id);
     }
-    const exercises = rows.map(row => row.matched || row.name);
-    const exerciseConfig = Object.fromEntries(rows.map((row, i) => [exercises[i],
-      {sets:null, weight:null, ...(row.unit ? {unit:'seconds', seconds:null} : {reps:null})}]));
-    const exerciseRefs = exercises.map(name => ({ exerciseId: customExerciseDetails[name]?.id || forgeExerciseId(name), sourceName: name }));
-    const program = { id: uid(), name: template.name, templateSource: template.id,
-      days: [{day: template.day, name: template.name, focus:'Армрестлинг', exercises, exerciseConfig, exerciseRefs}],
-      progression: {enabled:false, step:2.5} };
-    if (!commit({...state, customExercises, customExerciseDetails, programs:[...state.programs, program]})) return;
+    const catalog=new Set(forgeRefreshCatalog().map(entry=>entry.name));
+    const customExercises=state.customExercises.slice();
+    const customExerciseDetails={...state.customExerciseDetails};
+    for(const d of draft.days) {
+      d.exerciseRefs=d.exercises.map((name,i)=>{
+        if(!catalog.has(name) && !customExercises.includes(name)){
+          customExercises.push(name);
+          customExerciseDetails[name]={id:'custom-'+uid(),group:'Предплечья',equipment:'Другое'};
+        }
+        return {...d.exerciseRefs?.[i],exerciseId:customExerciseDetails[name]?.id || d.exerciseRefs?.[i]?.exerciseId || forgeExerciseId(name),sourceName:name};
+      });
+    }
+    const program={id:uid(),name:draft.name,templateSource:id,...(draft.revision?{templateRevision:draft.revision}:{}),
+      days:draft.days,progression:draft.progression};
+    if (!commit({...state,customExercises,customExerciseDetails,programs:[...state.programs,program]}))return;
     window.ForgeAnalytics?.('program_created');
     close();
+    if(cycleId && continueWithProgram(cycleId,program))return;
     n8OpenProgram(program.id);
   }
   const icons=['barbell','volume','medal','speed'].map(icon);
@@ -2273,7 +2289,7 @@
     } else remember(null);
   }
 
-  window.ForgeCycles = { references, detailLoad, calendarBlock, nextAction, templateCards, programBlock, journalButton, finish, editSet, close,
+  window.ForgeCycles = { references, detailLoad, calendarBlock, nextAction, armPrograms, armProgram, addArmProgram:saveTemplate, programBlock, journalButton, finish, editSet, close,
     continueWithProgram,openStrength,back, isOpen: () => dialog.open };
   renderAll();
   restored();

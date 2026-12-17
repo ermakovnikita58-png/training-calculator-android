@@ -1,7 +1,8 @@
-/* Content remains in normal flow inside .app; no spacer/negative-margin fix. */
-.app{min-height:100dvh;min-width:0}
+/* The measured bar already includes the system inset. Keep the viewport floor
+   on the border box that owns the reservation, never on a child inside it. */
+.app{min-height:0;min-width:0}
 .page:not(.active){display:none!important}
-body{padding-bottom:calc(var(--forge-nav-height,84px) + env(safe-area-inset-bottom) + 16px)}
+body{min-height:100dvh;box-sizing:border-box;padding-bottom:var(--forge-nav-height,calc(81px + env(safe-area-inset-bottom)))}
 .page{min-width:0;overflow-wrap:anywhere;scroll-margin-top:calc(var(--forge-header-height,56px) + 12px)}
 html{scroll-padding-top:calc(var(--forge-header-height,56px) + 12px);scroll-padding-bottom:calc(var(--forge-nav-height,84px) + 16px)}
 .page input,.page select,.page textarea{max-width:100%;min-width:0}

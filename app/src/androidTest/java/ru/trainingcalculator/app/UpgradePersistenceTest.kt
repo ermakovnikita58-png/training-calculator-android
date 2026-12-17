@@ -123,7 +123,7 @@ class UpgradePersistenceTest {
                       }
                       const first = ForgeCycleModel.sessions(cycle)[0];
                       diary.trainingCycles = [cycle];
-                      if (${args.getString("forgeBaseCode") in listOf("33","34")}) {
+                      if (${args.getString("forgeBaseCode") in listOf("33","34","35")}) {
                         diary.strength = {...plDefault(), five:{sq:95,be:80,de:120},overrides:{'0:0:sq':62.5}};
                         diary.plans = structuredClone(state.plans);
                         diary.plans[0] = structuredClone(diary.programs[0].days[0]);
@@ -184,7 +184,7 @@ class UpgradePersistenceTest {
                     device.executeShellCommand("input keyevent KEYCODE_BACK")
                     waitFor(scenario, "!ForgeCycles.isOpen()")
                 }
-                if (args.getString("forgeBaseCode") in listOf("33","34")) {
+                if (args.getString("forgeBaseCode") in listOf("33","34","35")) {
                     js(scenario, "showPage('plan')")
                     click(scenario, "#plan .fp-tools button")
                     waitFor(scenario, "document.querySelectorAll('#cycles [data-fc=strength]').length===4")

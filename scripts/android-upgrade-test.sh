@@ -13,7 +13,7 @@ cleanup() {
   timeout 15 adb logcat -d -t 2500 > test-results/emulator-logcat.txt
   timeout 15 adb exec-out screencap -p > test-results/emulator-screen.png
   timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/ux-v2 test-results/android-ux-v2
-  if [[ "$BASE_VERSION_CODE" == 31 || "$BASE_VERSION_CODE" == 32 || "$BASE_VERSION_CODE" == 34 ]]; then
+  if [[ "$BASE_VERSION_CODE" == 31 || "$BASE_VERSION_CODE" == 32 || "$BASE_VERSION_CODE" == 34 || "$BASE_VERSION_CODE" == 35 ]]; then
     timeout 20 adb pull /sdcard/Android/data/ru.trainingcalculator.app/files/cycle-theme/. test-results/android-cycle-theme
   fi
   ps -eo pid,ppid,%cpu,%mem,rss,args > test-results/runner-processes.txt
@@ -94,6 +94,17 @@ sha256sum "$baseline" "$candidate" > test-results/apk-SHA256SUMS
 adb shell getprop ro.build.version.sdk | tee test-results/android-api.txt
 timeout 120 adb install --no-incremental "$baseline"
 timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+if [[ "$BASE_VERSION_CODE" == 35 ]]; then
+  [[ "${GITHUB_ACTIONS:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  adb shell cmd uimode night no
+  adb shell wm density 320
+  adb shell wm size 800x1656
+  instrument layout-before -e forgeCycleTheme layout-before -e class "$app.CycleAppearanceTest#screenLayoutAndPrograms"
+  adb pull "/sdcard/Android/data/$app/files/cycle-theme" test-results/android-cycle-theme
+  adb shell am force-stop "$app"
+  adb shell wm size reset
+  adb shell wm density reset
+fi
 if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   adb shell cmd uimode night no
   adb shell settings put secure show_ime_with_hard_keyboard 1
@@ -196,4 +207,15 @@ if [[ "$BASE_VERSION_CODE" == 34 ]]; then
   adb shell settings put system font_scale 1.5
   adb shell cmd uimode night no
   instrument hub-restart -e forgeCycleTheme hub-narrow -e class "$app.CycleAppearanceTest#narrowGraphiteRestore"
+fi
+
+if [[ "$BASE_VERSION_CODE" == 35 ]]; then
+  adb shell am force-stop "$app"
+  adb shell wm density 320
+  adb shell wm size 800x1656
+  adb shell settings put system font_scale 1.0
+  adb shell cmd uimode night no
+  instrument layout-after -e forgeCycleTheme layout-after -e class "$app.CycleAppearanceTest#screenLayoutAndPrograms"
+  adb shell am force-stop "$app"
+  instrument layout-restart -e forgeCycleTheme layout-restart -e class "$app.CycleAppearanceTest#screenLayoutAfterRestart"
 fi

@@ -577,6 +577,112 @@ class CycleAppearanceTest {
         }
     }
 
+    @Test fun screenLayoutAndPrograms() {
+        val mode = args.getString("forgeCycleTheme")
+        assumeTrue(mode == "layout-before" || mode == "layout-after")
+        val before = mode == "layout-before"
+        val prefix = if (before) "before" else "layout"
+        // Capture the same small synthetic example on either side of the upgrade.
+        // This fixture is independent of the diary used to test installation.
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            js(scenario, """(()=>{
+                ForgeCycles.close()
+                for(let i=0;i<6 && ForgeNavigation.inspect().overlay;i++)f6HandleAndroidBack()
+                const recent={id:'w-example',date:today(),name:'Тяга и плечи',duration:34,
+                    sets:[{exercise:'Тяга верхнего блока',weight:35,reps:12,done:true}]}
+                Object.assign(state,{active:null,trainingCycles:[],workouts:[recent],
+                    weights:[{date:today(),weight:74.5}],profile:{...state.profile,name:'Алексей'}})
+                renderAll()
+                showPage('home')
+            })()""")
+            waitFor(scenario,"document.querySelector('#home .fp-week')?.offsetHeight>0")
+            js(scenario,"document.querySelector('#home .fp-week').scrollIntoView({block:'center',behavior:'instant'})")
+            if(!before) {
+                waitFor(scenario,"""document.querySelector('#home .fp-week>span:first-child span')?.innerText==='пн' &&
+                    document.querySelector('#home .fp-week>span:last-child span')?.innerText==='вс' &&
+                    document.querySelector('#home .fp-week [aria-current=date]')?.dataset.date===today() &&
+                    document.querySelectorAll('#home .fp-week .done').length===1""")
+            }
+            screen(scenario,"$prefix-week",400)
+            js(scenario,"window.scrollTo(0,document.documentElement.scrollHeight)")
+            if (!before) {
+                waitFor(scenario,"""(()=>{
+                    const end=document.querySelector('#fp-home-weight .fp-card').getBoundingClientRect().bottom
+                    const gap=document.querySelector('.tabbar').getBoundingClientRect().top-end
+                    return scrollY>0 && gap>=0 && gap<=18
+                })()""")
+            }
+            screen(scenario,"$prefix-home",400)
+            click(scenario,".tabbar [data-page=workout]")
+            waitFor(scenario,"document.querySelector('#workout.page.active')?.offsetHeight>0")
+            js(scenario,"window.scrollTo(0,document.documentElement.scrollHeight)")
+            if (!before) waitFor(scenario,"scrollY<=1 && document.scrollingElement.scrollHeight<=innerHeight+1")
+            screen(scenario,"$prefix-workout",400)
+            click(scenario,".tabbar [data-page=plan]")
+            waitFor(scenario,"document.querySelector('#plan.page.active')?.offsetHeight>0")
+            js(scenario,"""(()=>{
+                const title=[...document.querySelectorAll('#plan h2')].find(e=>e.innerText.includes('Готовые программы'))
+                if(!title)return
+                window.scrollTo(0,scrollY+title.getBoundingClientRect().top-76)
+            })()""")
+            screen(scenario,"$prefix-programs",400)
+            if(before) return@use
+            val data = "JSON.stringify([state.programs,state.currentProgram,state.plans,state.workouts,state.weights,state.trainingCycles,state.foods])"
+            val original = js(scenario,data)
+            val open = "#plan [data-ready=basic-strength] .dots"
+            val sheet = "#fp-program-sheet"
+            val readySettings = "#plan [data-block=ready] .fp-configure"
+            tap(scenario,open)
+            waitFor(scenario,"document.querySelector('$sheet').open")
+            screen(scenario,"layout-menu",400)
+            click(scenario,"$sheet [data-fp-action=configure]")
+            click(scenario,"$sheet [data-move-row='0'] [data-fp-action=move]:last-child")
+            back()
+            waitFor(scenario,"!document.querySelector('$sheet').open && document.querySelector('#plan [data-ready]').dataset.ready==='basic-strength'")
+            click(scenario,open)
+            click(scenario,"$sheet [data-fp-action=editReady]")
+            input(scenario,"#n8ProgName","Сила на три дня")
+            screen(scenario,"layout-edit",400)
+            click(scenario,"#n8-program [onclick='n8SaveProgram()']")
+            waitFor(scenario,"document.querySelector('#plan [data-ready=basic-strength] h3').textContent==='Сила на три дня'")
+            click(scenario,readySettings)
+            click(scenario,"$sheet [data-move-row='0'] [data-fp-action=move]:last-child")
+            click(scenario,"$sheet [data-move-row='2'] .fp-eye")
+            screen(scenario,"layout-order",400)
+            click(scenario,"$sheet [data-fp-action=saveOrder]")
+            waitFor(scenario,"document.querySelectorAll('#plan [data-ready]').length===5 && document.querySelector('#plan [data-ready]').dataset.ready==='hypertrophy'")
+            click(scenario,"#plan [aria-controls=fp-plan-ready]")
+            waitFor(scenario,"document.querySelector('#fp-plan-ready').hidden")
+            assertEquals("Customising templates must not change user data",original,js(scenario,data))
+            click(scenario,".tabbar [data-page=home]")
+            click(scenario,"#home .fp-heading-row .fp-configure")
+            click(scenario,"$sheet [data-move-row='1'] .fp-eye")
+            screen(scenario,"layout-customize",400)
+            click(scenario,"$sheet [data-fp-action=saveOrder]")
+            waitFor(scenario,"!document.querySelector('#fp-home-food')")
+        }
+    }
+
+    @Test fun screenLayoutAfterRestart() {
+        assumeTrue(args.getString("forgeCycleTheme")=="layout-restart")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            js(scenario,"ForgeCycles.close();showPage('home')")
+            waitFor(scenario,"document.querySelector('#fp-home-rhythm') && !document.querySelector('#fp-home-food')")
+            click(scenario,".tabbar [data-page=plan]")
+            waitFor(scenario,"document.querySelector('#fp-plan-ready')?.hidden")
+            click(scenario,"[aria-controls=fp-plan-ready]")
+            waitFor(scenario,"""document.querySelectorAll('#plan [data-ready]').length===5 &&
+                document.querySelector('#plan [data-ready]').dataset.ready==='hypertrophy' &&
+                document.querySelector('#plan [data-ready=basic-strength] h3').textContent==='Сила на три дня'""")
+            click(scenario,"#plan [data-block=ready] .fp-configure")
+            click(scenario,"#fp-program-sheet .fp-eye[aria-pressed=false]")
+            click(scenario,"#fp-program-sheet [data-fp-action=saveOrder]")
+            waitFor(scenario,"document.querySelectorAll('#plan [data-ready]').length===6")
+        }
+    }
+
     @Test fun savedClassicPlanBeforeUpgrade() {
         assumeTrue(args.getString("forgeCycleTheme") == "classic-before")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
