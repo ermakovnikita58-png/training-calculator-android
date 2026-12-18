@@ -1,0 +1,119 @@
+/* Shared action controls extend the FORGE palette on green and graphite surfaces. */
+:root {
+  --fa-title: 1.375rem;
+  --fa-button-size: 1rem;
+  --fa-caption: .875rem;
+  --fa-touch: max(var(--fp-touch), 48px);
+  --fa-ease: ease-out;
+}
+:is([data-program-day],[data-owned],[data-ready],[data-history-row],[data-personal-exercise]){
+  -webkit-touch-callout:none;
+  user-select:none;
+}
+body :is(.fp-btn,[data-forge-more],.n8-mini,.fa-open-day,.vs-name):focus-visible {
+  outline:2px solid var(--fp-primary);
+  outline-offset:-3px;
+}
+body :is(.fp-btn,[data-forge-more],.n8-mini,.fa-open-day,.vs-name):active:not(:disabled) {
+  box-shadow:inset 0 0 0 2px var(--fp-control-line);
+}
+body button.dots[data-forge-more] {
+  flex:0 0 var(--fa-touch);
+  min-width:var(--fa-touch);
+  width:var(--fa-touch);
+  min-height:var(--fa-touch);
+  padding:0;
+  font-size:var(--fa-title);
+  border-radius:var(--fp-r1);
+}
+#n8-program [data-program-day] {
+  display:grid;
+  align-items:center;
+  gap:var(--fp-s2);
+  grid-template-columns:minmax(0,1fr) var(--fa-touch);
+}
+#n8-program .fa-open-day {
+  display:flex;
+  align-items:center;
+  min-height:var(--fa-touch);
+  min-width:0;
+  gap:var(--fp-s3);
+  padding:0;
+  border:0;
+  background:transparent;
+  font:inherit;
+  text-align:left;
+  color:var(--fp-text);
+}
+.fa-open-day .n8-grow {overflow-wrap:anywhere;min-width:0}
+.fa-open-day .n8-mark {flex:none}
+.fa-open-day small {display:block;color:var(--fp-secondary)}
+#fp-program-sheet {
+  padding:var(--fp-s4) var(--fp-s4) calc(var(--fp-s4) + env(safe-area-inset-bottom));
+  border-radius:var(--fp-r3) var(--fp-r3) 0 0;
+  overscroll-behavior:contain;
+  max-height:calc(100dvh - var(--fp-s2));
+  overflow:auto;
+}
+#fp-program-sheet::backdrop {background:var(--fp-backdrop)}
+#fp-program-sheet h2 {
+  font-size:var(--fa-title);
+  line-height:1.2;
+  margin:var(--fp-s2) 0;
+}
+:is(#fp-program-sheet:not(.ordering) :is(.fp-grip,#fp-sheet-heading), #modalback:not(.fp-fullscreen) .modalhead, #n9Modal.fp-sheet .n9-modalhead) {
+  touch-action:pan-x;
+  user-select:none;
+}
+#fp-program-sheet .fp-btn {
+  font-size:var(--fa-button-size);
+  min-height:var(--fa-touch);
+  border-radius:var(--fp-r1);
+}
+#fp-program-sheet .fp-btn.quiet,#fp-program-sheet .fa-input .fp-btn {justify-content:center}
+#fp-program-sheet .fp-btn:disabled {opacity:.55}
+#fp-program-sheet .fp-btn .fp-icon {flex:none}
+#fp-program-sheet .fp-move-row .fp-btn {min-width:var(--fa-touch)}
+#fp-program-sheet .fp-move-row {grid-template-columns:34px minmax(0,1fr) repeat(2,var(--fa-touch))}
+@media (min-width:361px) {
+  :root:not(.forge-large-text) #fp-program-sheet .fp-move-row.configurable {
+    grid-template-columns:34px minmax(0,1fr) repeat(3,var(--fa-touch));
+  }
+}
+@media (max-width:360px) {
+  #fp-program-sheet {padding-inline:var(--fp-s3)}
+  #fp-program-sheet .fp-move-row.configurable {grid-template-columns:34px minmax(0,1fr) repeat(2,var(--fa-touch))}
+  #fp-program-sheet .configurable b {grid-column:2/-1}
+  #fp-program-sheet .configurable .fp-handle {grid-row:span 2;align-self:stretch}
+  #fp-program-sheet .configurable .fp-eye {justify-self:end}
+}
+.fa-input,.fa-input label,.fa-archive {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--fp-s2)}
+.fa-input label,.fa-archive summary {color:var(--fp-secondary);font-size:var(--fa-caption)}
+.fa-archive summary {display:flex;align-items:center;min-height:var(--fa-touch)}
+.fa-archive button {margin-bottom:var(--fp-s2)}
+.fa-input :is(input,textarea) {
+  background:var(--fp-sunken);
+  padding:var(--fp-s3);
+  color:var(--fp-text);
+  border:1px solid var(--fp-control-line);
+  border-radius:var(--fp-r1);
+  min-height:var(--fa-touch);
+  width:100%;
+  font-size:1rem;
+  max-height:30dvh;
+}
+.fa-error {color:var(--fp-error);font-size:var(--fa-caption)}
+.fa-error:empty {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  #fp-program-sheet,.modalback:not(.fp-fullscreen) .modal,.n9-modal.fp-sheet .n9-modalbox {
+    transition:transform var(--fp-motion) var(--fa-ease),opacity var(--fp-motion) var(--fa-ease),
+               display var(--fp-motion) allow-discrete,overlay var(--fp-motion) allow-discrete;
+  }
+  #fp-program-sheet:not([open]) {opacity:0;transform:translateY(12px);pointer-events:none}
+  @starting-style {
+    #fp-program-sheet[open],.modalback:not(.fp-fullscreen).show .modal,.n9-modal.fp-sheet.show .n9-modalbox {
+      opacity:0;
+      transform:translateY(12px);
+    }
+  }
+}

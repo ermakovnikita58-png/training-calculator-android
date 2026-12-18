@@ -144,6 +144,7 @@ async function checkCycle(page) {
  assert.equal(await page.evaluate(()=>state.active.exercises.find(item=>item.unit==='seconds').sets[0].done),true);
  await page.evaluate(()=>showPage('workout'));
  await page.getByRole('button',{name:'Завершить ↗',exact:true}).click();
+ await page.locator('#forgeReviewSave').click();
  await fc.getByRole('heading',{name:'План и факт',exact:true}).waitFor();
  assert.match(await fc.innerText(),/20 с/);
  assert.match(await fc.innerText(),/23 с/);
@@ -241,6 +242,7 @@ async function checkFlexibleCycle(page) {
    await page.getByRole('button',{name:'Записать подход '+(index+1),exact:true}).click();
   }
   await page.getByRole('button',{name:'Завершить ↗',exact:true}).click();
+  await page.locator('#forgeReviewSave').click();
   if(answer){
    await action(answer).click();
    assert.equal(await page.evaluate(()=>state.workouts[0].cycleAdjustment),answer==='adjust-yes'?'accepted':'declined');
@@ -346,6 +348,7 @@ async function checkBuilder(browser) {
       await page.reload();
       assert.equal(await page.evaluate(()=>state.active.trainingCycle.rows[0].weight),20);
       await page.evaluate(()=>{showPage('workout');n8LogSet(0,0);n8FinishWorkout();});
+      await page.locator('#forgeReviewSave').click();
       await input('recovery').selectOption('good');
       await box.locator('[data-fc=back]').first().click();
       await page.evaluate(()=>showPage('plan'));

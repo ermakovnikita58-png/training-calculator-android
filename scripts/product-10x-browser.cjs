@@ -172,6 +172,7 @@ async function adaptive(page) {
       showPage('workout');
     });
     await page.locator('#workout [onclick="n8FinishWorkout()"]').click();
+    await page.locator('#forgeReviewSave').click();
     await page.locator('#forgeProgressionAdvice').waitFor();
   }
   const weight = 'diary.programs.find(item=>item.id===diary.currentProgram).days[0].exerciseConfig["Жим штанги лёжа"].weight';

@@ -71,7 +71,7 @@ class CycleAppearanceTest {
         js(scenario, "$node.click()")
     }
 
-    private fun tap(scenario: ActivityScenario<MainActivity>, selector: String, edgeFraction: Double = 0.5) {
+    private fun tap(scenario: ActivityScenario<MainActivity>, selector: String, edgeFraction: Double = 0.5, hold: Boolean = false) {
         val node = "document.querySelector(${JSONObject.quote(selector)})"
         waitFor(scenario, "$node?.getClientRects().length")
         js(scenario, "$node.scrollIntoView({block:'center',behavior:'instant'})")
@@ -88,7 +88,8 @@ class CycleAppearanceTest {
             x = position[0] + (rectangle.getDouble(0) * scale).toInt()
             y = position[1] + (rectangle.getDouble(1) * scale).toInt()
         }
-        assertTrue("Tap $selector at $x,$y", device.click(x,y))
+        val performed = if (hold) device.swipe(x,y,x,y,150) else device.click(x,y)
+        assertTrue("Tap $selector at $x,$y", performed)
     }
 
     private fun back() {
@@ -339,6 +340,84 @@ class CycleAppearanceTest {
         captureWeb(scenario,"graphite-$label-$width")
     }
 
+    @Test fun weeklyUpgrade() {
+        assumeTrue(args.getString("forgeCycleTheme") == "weekly-after")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            js(scenario, """
+                (()=>{
+                    ForgeCycles.close();
+                    const M=ForgeCycleModel, start=M.addDays(today(),7);
+                    const programs=[
+                        {id:'weekly-a',name:'Луч (тест)',days:[{day:'ПН',name:'Луч',exercises:['Подъём на луч']}]},
+                        {id:'weekly-b',name:'Бок (тест)',days:[{day:'ЧТ',name:'Бок',exercises:['Боковое давление']}]}
+                    ];
+                    const cycle=M.createCycle(programs,start,'weekly-upgrade');
+                    cycle.name='Луч + Бок (тест)';cycle.stage=2;cycle.status='active';
+                    cycle.days.flatMap(d=>d.rows).forEach((row,i)=>{
+                        row.selected=true;
+                        cycle.bases[row.group]={value:i?80:40,type:i?'oneRM':'fiveRM',source:'known',date:today()};
+                    });
+                    cycle.weeks[0].loads[cycle.days[0].rows[0].id]={percent:67,sets:3,reps:9};
+                    localStorage.setItem('forge-weekly-workouts-ci',JSON.stringify(state.workouts));
+                    forgeCommitDiary({...state,active:null,programs:[...programs,...state.programs],
+                         trainingCycles:[cycle,...state.trainingCycles]});
+                    showPage('plan');
+                })()
+            """.trimIndent())
+            click(scenario, "#plan .fp-tools button")
+            screen(scenario, "weekly-library", 390)
+            tap(scenario, "#cycles [data-cycle=weekly-upgrade]", hold = true)
+            waitFor(scenario, "ForgeActions.isOpen() && !ForgeCycles.isOpen()")
+            capture("weekly-context-menu")
+            val y = device.displayHeight / 2
+            assertTrue(device.swipe(1,y,(device.displayWidth*.4).toInt(),y,40))
+            waitFor(scenario, "!ForgeActions.isOpen() && !ForgeCycles.isOpen()")
+            tap(scenario, "#cycles [data-cycle=weekly-upgrade]")
+            screen(scenario, "weekly-overview", 390)
+            click(scenario, "#fc-body [data-cb=plan]")
+            waitFor(scenario, "!!document.querySelector('[data-week-input][name=common-percent]')")
+            tap(scenario, "#fc-body [name=common-percent]")
+            waitFor(scenario,"document.body.classList.contains('forge-keyboard')")
+            input(scenario, "#fc-body [name=common-percent]", "60")
+            input(scenario, "#fc-body [name=common-sets]", "5")
+            input(scenario, "#fc-body [name=common-reps]", "10")
+            back()
+            waitFor(scenario, "ForgeCycles.isOpen() && !!document.querySelector('[name=common-percent]')")
+            capture("weekly-load-editor")
+            click(scenario, "#fc-footer [data-cb=forward]")
+            tap(scenario, "#fc-footer [data-cb=launch]")
+            requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
+            checkWeeklyPlan(scenario)
+            screen(scenario, "weekly-saved", 390)
+            // WebView flushes DOM storage asynchronously before a cold restart.
+            Thread.sleep(1500)
+        }
+    }
+
+    private fun checkWeeklyPlan(scenario: ActivityScenario<MainActivity>) {
+        waitFor(scenario, """
+            (()=>{
+                const c=state.trainingCycles.find(c=>c.id==='weekly-upgrade');
+                if(!c||c.weeks[0].common?.percent!==60)return false;
+                const m=c.days.flatMap(d=>d.rows.map(r=>ForgeCycleModel.plannedLoad(c,0,r)));
+                return m[0].percent===67 && m[0].sets===3 && m[0].basis.value===40 &&
+                    m[1].percent===60 && m[1].sets===5 && m[1].basis.value===80 &&
+                    ForgeDiaryStorage.cycleVersions().some(e=>e.cycle.id===c.id && !e.cycle.weeks[0].common) &&
+                    JSON.stringify(state.workouts)===localStorage.getItem('forge-weekly-workouts-ci');
+            })()
+        """.trimIndent())
+    }
+
+    @Test fun weeklyAfterRestart() {
+        assumeTrue(args.getString("forgeCycleTheme") == "weekly-restart")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ready(scenario)
+            checkWeeklyPlan(scenario)
+            screen(scenario, "weekly-after-restart", 390)
+        }
+    }
+
     @Suppress("DEPRECATION")
     @Test fun previousHubRoutes() {
         assumeTrue(args.getString("forgeCycleTheme") == "hub-before")
@@ -504,7 +583,9 @@ class CycleAppearanceTest {
             waitFor(scenario,"!document.querySelector('#toast.show')")
             screen(scenario,"active",390)
             js(scenario,"setTimeout(()=>n8FinishWorkout(),100);true")
-            requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")),8_000)).click()
+            waitFor(scenario,"document.querySelector('#forgeReview')?.innerText.includes('Выполнение плана') === true")
+            screen(scenario,"workout-review",390)
+            click(scenario,"#forgeReviewSave")
             waitFor(scenario,"!state.active && state.workouts[0]?.sets.some(s=>s.weight===42.5 && s.done!==false)")
             screen(scenario,"journal",390)
             js(scenario,"ForgeCycles.close();showPage('cycles');true")

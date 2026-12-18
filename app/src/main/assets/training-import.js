@@ -315,7 +315,7 @@
     if (!current?.plan?.canApply || current.backup !== 'ready') return;
     try {
       requireUnchanged(current);
-      localStorage.setItem(storageKey, JSON.stringify(current.plan.nextState));
+      ForgeDiaryStorage.write(current.plan.nextState);
     } catch (error) {
       showMessage(error.name === 'QuotaExceededError'
         ? 'В локальном хранилище недостаточно места. Импорт отменён.'

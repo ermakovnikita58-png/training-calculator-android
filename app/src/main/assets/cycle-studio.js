@@ -50,11 +50,75 @@
       d.profiles=Object.fromEntries(rows(c).map(row=>[row.key,clone(row.spec)]));
       d.blocks=clone(c.blocks);
       d.programLoads=clone(c.programLoads);
-      d.repeatTaper=c.config.mode==='repeat'?c.weeks.filter(w=>w.slot.startsWith('t') && w.kind==='taper').length:0;
+      d.repeatTaper=c.config.mode==='repeat'?c.weeks.filter(w=>w.slot.startsWith('t')).length:0;
       for (const day of c.days) if (day.copyOf) (d.extraDays[day.copyOf]??=[]).push({id:day.key.split('@').at(-1),weekday:day.weekday});
     }
     if (!d.editing) d.cfg.name=('Копия · '+c.name).slice(0,100);
     return d;
+  }
+
+  // Session references, completed days and manual week edits use the absolute
+  // week index. Block/slot is a calendar label and can change on a re-plan.
+  function reconcileWeeks(previous, calendar) {
+    return calendar.map((next,index)=>{
+      const old=previous[index];
+      if (!old) {
+        const source=previous.find(w=>w.slot===next.slot && w.kind===next.kind);
+        return source ? {...next,plan:clone(source.plan)} : next;
+      }
+      const sameRole=old.slot[0]===next.slot[0] && !(next.slot[0]==='d' &&
+        ['rest','deload'].includes(old.kind) && old.kind!==next.kind);
+      return {...clone(old),block:next.block,local:next.local,size:next.size,slot:next.slot,
+        ...(sameRole ? {} : {kind:next.kind,plan:clone(next.plan)})};
+    });
+  }
+
+  function flag(week,name,key,enabled) {
+    if (enabled) (week[name]??={})[key]=true;
+    else if (week[name]) {
+      delete week[name][key];
+      if (!Object.keys(week[name]).length) delete week[name];
+    }
+  }
+
+  function resetRow(week,row) {
+    const key=row.key||row.id;
+    flag(week,'excluded',key,false);
+    if (!row.key) {
+      delete week.loads[key];
+      if (week.manualWeights) delete week.manualWeights[key];
+      return;
+    }
+    // Keep technique, equipment, rest and comments. Only this week's load
+    // switches to inheritance, even with a program or exercise-wide rule.
+    const rule=week.rules[key];
+    if (rule) {
+      for (const k of Object.keys(rule)) if (M.isLoadField(k)) delete rule[k];
+      if (!Object.keys(rule).length) delete week.rules[key];
+    }
+    flag(week,'inherit',key,true);
+  }
+
+  function copyLoad(source,target) {
+    const next=clone(source);
+    if (next.rules) {
+      Object.assign(next.rules,clone(target.rules));
+      for(const field of ['block','local','size','slot'])next[field]=target[field];
+      if (target.overrides.notes) next.overrides.notes=target.overrides.notes;
+    } else {
+      Object.assign(next.loads,clone(target.loads));
+      if (target.manualWeights)next.manualWeights={...next.manualWeights,...target.manualWeights};
+      if (target.common?.notes)(next.common??={}).notes=target.common.notes;
+    }
+    // Respect an explicit target row instead of copying a conflicting policy.
+    const keys=new Set([target.rules,target.loads,target.manualWeights,target.excluded,target.inherit]
+      .flatMap(map=>Object.keys(map||{})));
+    for (const key of keys) {
+      for (const name of ['excluded','inherit']) flag(next,name,key,!!target[name]?.[key]);
+      if (target.loads?.[key] && next.manualWeights && target.manualWeights?.[key]==null)delete next.manualWeights[key];
+      if (target.inherit?.[key] && !target.rules?.[key])delete next.rules[key];
+    }
+    return next;
   }
 
   // Supply an ordinary V2 program, per-lift measurements and week overrides.
@@ -157,7 +221,7 @@
     const groups=new Set(rows(c).map(row=>row.group));
     c.weeks=clone(d.weeks);
     c.week=Math.min(d.weekIndex||0,c.weeks.length-1);
-    for(const week of c.weeks) for(const map of [week.loads,week.manualWeights||{}])
+    for(const week of c.weeks) for(const map of [week.loads,week.manualWeights||{},week.excluded||{}])
       for(const key of Object.keys(map)) if(!ids.has(key))delete map[key];
     for(const key of Object.keys(c.bases)) if(!ids.has(key)&&!groups.has(key)) delete c.bases[key];
     if (!d.editing) { c.schedule={}; delete c.locks; delete c.cutoff; }
@@ -170,13 +234,16 @@
   }
   function legacyCopy(c,index) {
     const loads={};
+    const {common,excluded}=c.weeks[index];
     for(const row of rows(c)){
       const plan=M.plannedLoad(c,index,row);
       const fields=['sets',M.durationKey(row),row.selected?'percent':'weight'];
-      loads[row.id]=Object.fromEntries(fields.filter(k=>plan[k]!=null).map(k=>[k,plan[k]]));
+      loads[row.id]=Object.fromEntries(fields.filter(k=>plan[k]!=null && (!row.selected ||
+        common?.[k]==null || c.weeks[index].loads[row.id]?.[k]!=null)).map(k=>[k,plan[k]]));
     }
     const manualWeights=c.weeks[index].manualWeights;
-    return {kind:M.weekKind(c,index),loads,...(manualWeights?{manualWeights:clone(manualWeights)}:{})};
+    return {kind:M.weekKind(c,index),loads,...(manualWeights?{manualWeights:clone(manualWeights)}:{}),
+      ...(common?{common:clone(common)}:{}),...(excluded?{excluded:clone(excluded)}:{})};
   }
 
   function pinLegacy(original,next,workouts,active,now) {
@@ -193,5 +260,6 @@
     next.locks=locks;
     next.cutoff=now;
   }
-  return Object.freeze({order,blank,library,selected,read,strength,resizeLegacy,addLegacyProgram,legacyPlan,legacyCopy,pinLegacy});
+  return Object.freeze({order,blank,library,selected,read,strength,resizeLegacy,addLegacyProgram,legacyPlan,legacyCopy,pinLegacy,
+    reconcileWeeks,flag,resetRow,copyLoad});
 });
