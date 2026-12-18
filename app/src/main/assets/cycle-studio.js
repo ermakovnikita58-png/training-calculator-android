@@ -43,6 +43,7 @@
       extraDays:{}, weeks:clone(c.weeks)});
     if (c.version===1) {
       d.legacy=clone(c);
+      if (!d.editing)delete d.legacy.archived;
       d.compat={mode:c.mode,step:c.step,targetRir:c.targetRir,extraReps:c.extraReps,increase:c.increase};
       Object.assign(d.cfg,{name:c.name,end:d.end,competition:c.competition,work:c.weeks.length});
     } else {

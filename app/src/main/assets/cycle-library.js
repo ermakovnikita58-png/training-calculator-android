@@ -93,6 +93,7 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
     const d=structuredClone(c);
     d.id=uid(); d.editing=false;
     delete d.replaceStrength; delete d.openedAt; delete d.archived;
+    if (d.legacy) delete d.legacy.archived;
     rename(d,('Копия · '+nameOf(c)).slice(0,100));
     editDraft(d);
   }
@@ -105,15 +106,15 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
     actions.menu({title:title(c), subtitle:blocked?'Идёт тренировка. Архив и удаление доступны после завершения.':
       editing?'Есть черновик изменений. Заверши его перед переименованием, архивированием или удалением.':dates(c),
       actions:[
-        !hidden && {label:'Редактировать',icon:'edit',run:()=>draft?editDraft(c):fromCycle(c)},
-        {label:'Переименовать',disabled:editing,run:()=>actions.edit({title:'Переименовать цикл',label:'Название цикла',value:nameOf(c),limit:100,
+        !hidden && {label:'Редактировать',icon:'pen',run:()=>draft?editDraft(c):fromCycle(c)},
+        {label:'Переименовать',icon:'plan',disabled:editing,run:()=>actions.edit({title:'Переименовать цикл',label:'Название цикла',value:nameOf(c),limit:100,
           onSave(name){ if(!update(c,item=>rename(item,name)))throw Error('Цикл изменился'); }})},
-        {label:'Копировать',run:()=>copy(c)},
-        !hidden && {label:'Переместить',disabled:(draft?drafts():cycles()).filter(t=>!archived(t)).length<2,run:()=>move(c)},
-        {label:hidden?'Вернуть из архива':'Архивировать',disabled:blocked||editing,run:()=>update(c,item=>{
+        {label:'Копировать',icon:'copy',run:()=>copy(c)},
+        !hidden && {label:'Переместить',icon:'swap',disabled:(draft?drafts():cycles()).filter(t=>!archived(t)).length<2,run:()=>move(c)},
+        {label:hidden?'Вернуть из архива':'Архивировать',icon:'archive',disabled:blocked||editing||!!c.editing,run:()=>update(c,item=>{
           if(hidden)delete item.archived;else item.archived=true;
         })},
-        {label:'Удалить',danger:true,disabled:blocked||editing,run:()=>remove(c)}
+        {label:'Удалить',icon:'trash',danger:true,disabled:blocked||editing,run:()=>remove(c)}
       ]});
   });
 
@@ -169,7 +170,41 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
         info.textContent=entry.reason+(entry.at?' · '+new Date(entry.at).toLocaleString('ru-RU'):'');
         label.append(info);row.append(label);
         row.onclick=()=>restore(entry);
-        list.append(row);
+        const preview=document.createElement('details');
+        const summary=document.createElement('summary');
+        summary.textContent='Проверить недели и веса';
+        preview.append(summary);
+        preview.ontoggle=()=>{
+          if (!preview.open || preview.childElementCount>1) return;
+          const weeks=document.createElement('select');
+          weeks.setAttribute('aria-label','Неделя резервной копии');
+          c.weeks.forEach((week,i)=>weeks.add(new Option('Неделя '+(i+1),String(i))));
+          const content=document.createElement('div');
+          function describeWeek(){
+            const i=Number(weeks.value);
+            content.replaceChildren();
+            if (model.weekKind(c,i)==='rest') {
+              content.textContent='Отдых';
+              return;
+            }
+            for(const day of c.days)for(const exercise of day.rows){
+              const load=model.plannedLoad(c,i,exercise);
+              const values=[exercise.name];
+              if(load.percent!=null)values.push(load.percent+'%');
+              if(load.basis)values.push('база '+load.basis.value+' кг');
+              if(load.weight!=null)values.push(load.weight+' кг');
+              const target=load.seconds!=null?load.seconds+' с':load.reps;
+              if(load.sets && target)values.push(load.sets+' × '+target);
+              const line=document.createElement('p');
+              line.textContent=values.join(' · ');
+              content.append(line);
+            }
+          }
+          weeks.onchange=describeWeek;
+          preview.append(weeks,content);
+          describeWeek();
+        };
+        list.append(row,preview);
       }
     }
     file.onchange=async()=>{

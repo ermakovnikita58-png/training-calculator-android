@@ -186,8 +186,8 @@
   function saveDraft(reopen=true) {
     try {
       const d=view.d, previous=loadDraft();
-      if(previous?.id!==d.id) localStorage.setItem(shelfKey,JSON.stringify(drafts().filter(old=>old.id!==d.id)));
-      localStorage.setItem(draftKey,JSON.stringify(d));
+      if(previous?.id!==d.id) writeDrafts([d,...drafts().filter(old=>old.id!==d.id)]);
+      else localStorage.setItem(draftKey,JSON.stringify(d));
       remember(reopen?'@builder':null);
     } catch {throw Error('Не удалось записать черновик. Проверь место на устройстве.');}
   }
@@ -1208,7 +1208,10 @@
       programs.push({...source,days:source.days.map(day=>({...day,exercises:day.exercises.map(r=>r.name)}))});
     }
     if(!commit({...state,programs,trainingCycles:list,...(retiring?{strength:{...state.strength,active:false}}:{})}))return;
-    dropDraft(d.id);remember(c.id);rememberWeek(c.id,activeWeek(d));renderStrength();
+    // A successful plan commit is independent of cleanup in the two draft slots.
+    try { dropDraft(d.id); }
+    catch { toast('План сохранён. Не удалось убрать черновик.'); }
+    remember(c.id);rememberWeek(c.id,activeWeek(d));renderStrength();
     window.ForgeCycleWorkout.repaintProgram();
     show({type:'cycle',id:c.id,index:activeWeek(d)});
   }

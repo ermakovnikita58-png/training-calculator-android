@@ -12,7 +12,7 @@
   // v11.8.1 kept just one edit, so read that slot without ever overwriting it.
   const historyKey = 'forge_cycle_history_v1';
   const previousKey = 'forge_cycle_before_edit_v2';
-  let lastCycles;
+  let lastCycleJSON;
   function versions() {
     const raw = localStorage.getItem(historyKey);
     if (!raw) return [];
@@ -31,10 +31,10 @@
     });
   }
   function protectCycles(next) {
-    if (!persisted || recovery || lastCycles === next.trainingCycles) return;
-    const previous = JSON.parse(persisted).trainingCycles || [];
+    if (!persisted || recovery || lastCycleJSON===next) return;
+    const previous = JSON.parse(lastCycleJSON || '[]');
     if (!previous.length) return;
-    const byId = new Map((next.trainingCycles || []).map(c => [c.id, c]));
+    const byId = new Map(JSON.parse(next).map(c => [c.id, c]));
     const changed = previous.flatMap((cycle, position) => {
       const updated = byId.get(cycle.id);
       if (updated && JSON.stringify(cycle) === JSON.stringify(updated)) return [];
@@ -69,7 +69,7 @@
           (data.profile?.name != null && typeof data.profile.name !== 'string')) {
         throw Error('Дневник повреждён');
       }
-      lastCycles = data.trainingCycles;
+      lastCycleJSON = JSON.stringify(data.trainingCycles || []);
       return { ...blank, ...data, profile: { ...blank.profile, ...data.profile }, goals: { ...blank.goals, ...data.goals } };
     } catch {
       recovery = true;
@@ -82,9 +82,10 @@
       throw Error('Дневник требует восстановления. Экспортируй исходный JSON или загрузи проверенную копию.');
     }
     const serialized = JSON.stringify(diary);
-    protectCycles(diary);
+    const currentCycles = JSON.stringify(diary.trainingCycles || []);
+    protectCycles(currentCycles);
     localStorage.setItem(key, serialized);
-    lastCycles = diary.trainingCycles;
+    lastCycleJSON = currentCycles;
     persisted = serialized;
     const recovered = recovery;
     recovery = false;

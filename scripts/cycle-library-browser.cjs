@@ -70,7 +70,12 @@ async function run(browser,width){
     assert.deepEqual(await page.evaluate(()=>state.trainingCycles[0]),diary.trainingCycles[1]);
     await page.reload();await page.evaluate(()=>showPage('cycles'));
     await $('[data-fl=restore]').click();await shot('recovery');
-    await $('.fl-list button').filter({hasText:'прежней версии'}).click();
+    const legacy=$('.fl-list button').filter({hasText:'прежней версии'});
+    const preview=legacy.locator('+ details');
+    await preview.locator('summary').click();
+    await preview.getByText('73%',{exact:false}).first().waitFor();
+    assert.equal(await page.evaluate(()=>state.trainingCycles.length),2);
+    await legacy.click();
     assert.deepEqual(await page.evaluate(()=>state.trainingCycles.map(c=>[c.weeks[0].loads.e0.percent,!!c.archived])),[[63,false],[62,false],[73,true]]);
     await $('[data-fl=restore]').click();
     const input=$('.fl-versions input');
@@ -94,6 +99,22 @@ async function run(browser,width){
     for(const key of ['programs','workouts','n10Recipes','foods','weights','plans','customExercises'])assert.deepEqual(saved[key],diary[key],key);
     assert.deepEqual(saved.trainingCycles[1].weeks,diary.trainingCycles[0].weeks);
     assert.deepEqual(saved.trainingCycles[3].bases,diary.trainingCycles[0].bases);
+    const protection=await page.evaluate(()=>{
+      const previous=localStorage.getItem('forge_v2');
+      const set=Storage.prototype.setItem;
+      const outcomes=[];
+      for(const failedKey of ['forge_cycle_history_v1','forge_v2']){
+        Storage.prototype.setItem=function(key,value) {
+          if(key===failedKey)throw new DOMException('Test quota','QuotaExceededError');
+          return set.call(this,key,value);
+        };
+        try { forgeCommitDiary({...state,trainingCycles:[]}); }
+        catch(error) { outcomes.push([error.name,localStorage.getItem('forge_v2')===previous,state.trainingCycles.length]); }
+        finally { Storage.prototype.setItem=set; }
+      }
+      return outcomes;
+    });
+    assert.deepEqual(protection,[['QuotaExceededError',true,4],['QuotaExceededError',true,4]]);
     assert.deepEqual(errors,[]);
     console.log('PASS cycle actions, undo, legacy copy, JSON and replacement recovery, offline',width);
   }finally{await context.close();}
