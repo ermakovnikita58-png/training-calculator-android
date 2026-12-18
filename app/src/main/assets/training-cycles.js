@@ -444,7 +444,7 @@
     const highWeight = input === null ? null : M.calculate(input,high??percent,1)?.raw;
     const actual = sources.find(item=>item.row.key===d.previewRow) || sources[0];
     const load = actual?.load;
-    return `<span class="fc-muted">Расчёт до округления · пример 1ПМ</span>` +
+    return `<span class="fc-muted">Расчёт до округления · пример${load ? ` от ${esc(fromLabel(load.basis.type))}` : ''}</span>` +
       `<strong data-week-result>${lowWeight==null?'—':`${esc(rangeLabel(format(lowWeight),format(highWeight)))} кг`}</strong>` +
       (lowWeight==null ? note('Введи положительный вес для примера.') :
         note(`${format(input)} кг × ${plannedPercent(percent,high)}`)) +
@@ -469,7 +469,8 @@
       </fieldset>`;
     const sources = previewSources(d,index);
     const actual = sources.find(({row})=>row.key===d.previewRow) || sources[0];
-    const name = actual ? `Интенсивность · % от ${fromLabel(actual.load.basis.type)}` : 'Интенсивность · % от базы упражнения';
+    const singleBasis = actual && sources.every(item=>item.load.basis.type===actual.load.basis.type);
+    const name = singleBasis ? `Интенсивность · % от ${fromLabel(actual.load.basis.type)}` : 'Интенсивность · % от базы упражнения';
     const tools = `<details class="cb-advanced gs-week-tools"${d.weekAdvanced?' open':''}><summary>${icon('settings')} Действия недели</summary>
       ${grid(field('Название недели','week-title','text',edits.title??week.name,'data-week-meta maxlength="100"'),
         numeric('Отдых, с','rest',true),numeric('RPE','rpe',false),numeric('RIR','rir',true),

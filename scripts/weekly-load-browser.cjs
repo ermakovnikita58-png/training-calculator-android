@@ -66,6 +66,14 @@ async function run(browser,width,legacy){
       }
       await cb('forward');
     }
+    if (!legacy) {
+      const preview=el('[data-week-calculation] .fc-muted');
+      assert.match(await preview.textContent(),/от 5ПМ/);
+      await name('preview-row').selectOption({index:1});
+      assert.match(await preview.textContent(),/от 1ПМ/);
+      await name('preview-row').selectOption({index:0});
+      assert.match(await preview.textContent(),/от 5ПМ/);
+    }
     await shared('percent').fill('55');await shared('sets').fill('4');
     await shared('reps').fill('9');await shared('notes').fill('Свободное движение');
     assert.equal(await individual('percent').inputValue(),'55');
