@@ -1,0 +1,18 @@
+#cycles .fl-cycle{position:relative;min-width:0}
+#cycles .fh-hub .fl-cycle .fh-entry{padding-inline-end:56px;width:100%;margin:0;min-height:80px;text-align:start}
+#cycles .fl-cycle .fh-entry svg:last-child{display:none}
+#cycles .fl-cycle .fl-more{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:48px;height:56px;display:grid;place-items:center;color:var(--fp-text,inherit);padding:0;background:transparent;border:0;border-radius:14px}
+#cycles .fl-cycle .fl-more:active{color:var(--fp-primary);background:var(--fp-surface)}
+#cycles .fl-archive summary{cursor:pointer;line-height:1.35;min-height:48px;padding-block:14px;font-weight:650}
+#cycles .fl-archive .fl-cycle+.fl-cycle{margin-top:10px}
+#cycles .fl-restore{font-size:.94rem;color:var(--fp-secondary)}
+#cycles .fl-undo{color:var(--fp-primary)}
+#fp-program-sheet .fl-versions .fl-list{display:grid;gap:8px;min-width:0}
+#fp-program-sheet .fl-versions .fp-btn{width:100%;text-align:left;overflow-wrap:anywhere;line-height:1.34}
+#fp-program-sheet .fl-versions small{display:block;color:var(--fp-secondary);margin-top:5px;font-weight:400}
+#fp-program-sheet .fl-versions [role=status]{font-size:.9rem;color:var(--fp-secondary);margin:.85rem 0}
+#fp-program-sheet .fl-versions summary{display:flex;align-items:center;min-height:48px;color:var(--fp-primary);cursor:pointer}
+#fp-program-sheet .fl-versions summary::after{content:'＋';margin-left:auto}
+#fp-program-sheet .fl-versions details[open] summary::after{content:'−'}
+#fp-program-sheet .fl-versions details p{line-height:1.45;overflow-wrap:anywhere}
+#fp-program-sheet .fl-versions .quiet{margin-top:8px}

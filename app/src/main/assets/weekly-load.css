@@ -1,0 +1,45 @@
+/* Same selectable week, in the planner, personal plans and strength templates. */
+#forge-cycle #fc-body button.wl-tile {
+  display:grid; grid-template-columns:minmax(0,1fr); align-content:center; justify-items:center;
+  gap:4px; padding:8px 2px; min-height:64px; min-width:0; text-align:center;
+  font-variant-numeric:tabular-nums; line-height:1.2; border-radius:var(--fp-r1)
+}
+#forge-cycle #fc-body .wl-tile>span:first-child {
+  display:flex; gap:4px; align-items:center; font-size:.86rem; font-weight:650
+}
+#forge-cycle #fc-body .wl-tile[aria-current=date] {
+  outline:2px solid var(--fp-primary); outline-offset:1px
+}
+#forge-cycle #fc-body .wl-tile:is([data-phase=rest],[data-phase=deload],[data-phase=taper]):not([aria-pressed=true]){
+  background:var(--fp-raised)
+}
+#forge-cycle #fc-body .wl-tile:not([aria-pressed=true]) .fp-icon {color:var(--fp-primary)}
+#forge-cycle #fc-body .wl-tile strong {
+  max-width:100%; min-width:0; font-size:.91rem; letter-spacing:-.03em;
+  font-weight:720; white-space:normal; overflow-wrap:normal; line-height:1.2
+}
+#forge-cycle #fc-body .wl-tile strong.cb-long-percent {font-size:.77rem}
+#forge-cycle #fc-body .wl-tile .cb-percent-piece {white-space:nowrap}
+#forge-cycle .wl-summary {
+  display:grid; gap:6px; padding:2px 0 4px; font-size:.88rem; line-height:1.35;
+  color:var(--fp-secondary); font-variant-numeric:tabular-nums
+}
+#forge-cycle .wl-summary b {color:var(--fp-text)}
+#forge-cycle .wl-summary>div {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+#forge-cycle .wl-summary progress {
+  min-width:4rem; width:auto; flex:1; height:6px; border:none; border-radius:10px;
+  overflow:hidden; appearance:none; background:var(--fp-line); accent-color:var(--fp-primary)
+}
+#forge-cycle .wl-summary progress::-webkit-progress-bar {background:var(--fp-line)}
+#forge-cycle .wl-summary progress::-webkit-progress-value {background:var(--fp-primary)}
+#forge-cycle .wl-exclude {
+  display:flex; gap:12px; align-items:center; min-height:var(--fp-touch);
+  font-size:.92rem; color:var(--fp-text); cursor:pointer
+}
+#forge-cycle .wl-exclude input[type=checkbox] {width:22px; height:22px; min-height:22px; flex:none; accent-color:var(--fp-primary)}
+#forge-cycle .wl-sources {display:flex; flex-wrap:wrap; gap:6px}
+#forge-cycle .wl-sources span {background:var(--fp-raised); padding:5px 8px; border-radius:8px; font-size:.8rem; color:var(--fp-text)}
+@media(max-width:345px){
+  #forge-cycle .fh-weeks {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.forge-large-text #forge-cycle .fh-weeks {grid-template-columns:repeat(2,minmax(0,1fr))}

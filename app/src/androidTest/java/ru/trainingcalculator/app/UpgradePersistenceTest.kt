@@ -123,7 +123,7 @@ class UpgradePersistenceTest {
                       }
                       const first = ForgeCycleModel.sessions(cycle)[0];
                       diary.trainingCycles = [cycle];
-                      if (${args.getString("forgeBaseCode") in listOf("33","34","35")}) {
+                      if (${args.getString("forgeBaseCode") in listOf("33","34","35","36")}) {
                         diary.strength = {...plDefault(), five:{sq:95,be:80,de:120},overrides:{'0:0:sq':62.5}};
                         diary.plans = structuredClone(state.plans);
                         diary.plans[0] = structuredClone(diary.programs[0].days[0]);
@@ -184,7 +184,7 @@ class UpgradePersistenceTest {
                     device.executeShellCommand("input keyevent KEYCODE_BACK")
                     waitFor(scenario, "!ForgeCycles.isOpen()")
                 }
-                if (args.getString("forgeBaseCode") in listOf("33","34","35")) {
+                if (args.getString("forgeBaseCode") in listOf("33","34","35","36")) {
                     js(scenario, "showPage('plan')")
                     click(scenario, "#plan .fp-tools button")
                     waitFor(scenario, "document.querySelectorAll('#cycles [data-fc=strength]').length===4")
@@ -274,8 +274,8 @@ class UpgradePersistenceTest {
             waitForApp(scenario)
             waitFor(scenario, "state.active?.exercises.some(exercise=>exercise.unit==='seconds' && exercise.sets[0].done && exercise.sets[0].seconds===23) && state.active.cycleRestUntil>Date.now()")
             js(scenario, "showPage('workout');setTimeout(()=>n8FinishWorkout(),100);true")
-            val confirmation = device.wait(Until.findObject(By.res("android:id/button1")), 7_000)
-            requireNotNull(confirmation) { "Finish workout confirmation did not open" }.click()
+            waitFor(scenario, "document.querySelector('#forgeReview')?.innerText.includes('Удержания, с') === true")
+            click(scenario, "#forgeReviewSave")
             waitFor(scenario, """
                 state.active === null && document.querySelector('#forge-cycle').open &&
                 state.workouts[0].trainingCycle.rows.some(row=>row.unit==='seconds' && row.seconds===20) &&

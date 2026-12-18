@@ -43,6 +43,7 @@ async function run(browser,width,route) {
     await p.reload();
     assert.equal(await p.evaluate(()=>JSON.stringify([state.active.trainingCycle,state.active.exercises[0].sets[0]])),before);
     await p.evaluate(()=>n8FinishWorkout());
+    await el('#forgeReviewSave').click();
     assert.equal(await el('#fc-heading').innerText(),'План и факт');
     const record=await p.evaluate(()=>{ ForgeCycleModel.validateArchive(JSON.parse(JSON.stringify(state)));
       return [state.workouts[0].trainingCycle.cycleId,state.workouts[0].sets[0].weight,state.active] });

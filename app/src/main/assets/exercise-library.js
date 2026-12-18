@@ -8,7 +8,69 @@
  try{pendingDetails=JSON.parse(localStorage.getItem('forge_navigation_v1')||'null')?.current?.surfaces||[];}catch{}
  try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v?.version===1&&v.view&&typeof v.view.group==='string')view={...view,...v.view};}catch{}
  const order=['Плечи','Грудь','Спина','Бицепс','Трицепс','Предплечья','Пресс','Ягодицы','Квадрицепс','Бицепс бедра','Икры','Нижняя спина','Кардио','Мобильность'];
- const catalog=()=>forgeRefreshCatalog();
+ const archived=name=>state.customExerciseDetails?.[name]?.libraryHidden===true;
+ const catalog=()=>forgeRefreshCatalog().filter(x=>!x.custom||!archived(x.name));
+ let removedExercise;
+ function saveCustom(next){
+  try{forgeCommitDiary({...state,...next});}
+  catch{toast('Не удалось сохранить изменения');return false;}
+  render();return true;
+ }
+ function archive(name,libraryHidden){
+  if(!state.customExercises.includes(name))return;
+  const details=state.customExerciseDetails||{};
+  saveCustom({customExerciseDetails:{...details,[name]:{...details[name],libraryHidden}}});
+ }
+ function linked(name){
+  const id=state.customExerciseDetails?.[name]?.id;
+  const matches=x=>x===name||x?.name===name||x?.exercise===name||(id&&x?.exerciseId===id);
+  const uses=d=>d?.exercises?.some(matches)||d?.exerciseRefs?.some(matches)||d?.rows?.some(matches);
+  return state.n9UserPhotos?.[name]||state.n8ExerciseNotes?.[name]||uses(state.active)||
+   state.plans.some(uses)||state.programs?.some(p=>p.days.some(uses))||
+   state.trainingCycles?.some(c=>c.days.some(uses))||state.workouts.some(w=>uses(w)||w.sets?.some(matches))||
+   ForgeScreenLayout.entries('ready').some(t=>ForgeScreenLayout.edited(t.id)?.days.some(uses));
+ }
+ function remove(name){
+  const index=state.customExercises.indexOf(name);
+  if(index<0||linked(name))return;
+  if(!confirm('Удалить «'+name+'» из своих упражнений?'))return;
+  const details={...state.customExerciseDetails}, previous=removedExercise;
+  removedExercise={name,index,detail:details[name]};
+  delete details[name];
+  if(!saveCustom({customExercises:state.customExercises.filter(n=>n!==name),customExerciseDetails:details}))removedExercise=previous;
+ }
+ function undoRemoval(){
+  if(!removedExercise)return;
+  const {name,index,detail}=removedExercise;
+  if(forgeRefreshCatalog().some(x=>forgeClean(x.name)===forgeClean(name)))return toast('Такое название уже есть');
+  const customExercises=state.customExercises.slice(),customExerciseDetails={...state.customExerciseDetails};
+  customExercises.splice(index,0,name);
+  if(detail)customExerciseDetails[name]=detail;
+  removedExercise=null;
+  if(!saveCustom({customExercises,customExerciseDetails}))removedExercise={name,index,detail};
+ }
+ function archiveControls(){
+  const hidden=state.customExercises?.filter(archived)||[];
+  return (removedExercise?action('undoRemoval','Отменить удаление · '+removedExercise.name,[],'fp-full'):'')+
+   (hidden.length?`<details class="fa-archive"><summary>Архив моих упражнений · ${hidden.length}</summary>${hidden.map(n=>action('reveal','Вернуть · '+n,[n],'fp-full')).join('')}</details>`:'');
+ }
+ ForgeActions.bind('[data-personal-exercise]',card=>{
+  const name=card.dataset.personalExercise, names=state.customExercises;
+  if(!names.includes(name))return;
+  const inUse=linked(name);
+  ForgeActions.menu({title:name,
+   subtitle:inUse?'Есть связи с дневником, заметками или фото. Можно скрыть в библиотеке и вернуть из архива.':'Моё упражнение',
+   actions:[
+    {label:'Редактировать',icon:'pen',run:()=>f5EditCustom(name)},
+    {label:'Переименовать',icon:'plan',run:()=>{f5EditCustom(name);$('f5Field_name').select();}},
+    {label:'Копировать',icon:'copy',run:()=>f5EditCustom(name,true)},
+    names.length>1&&{label:'Переместить',icon:'swap',run:()=>ForgeActions.order({
+      title:'Порядок моих упражнений',selected:name,items:names.map(n=>({id:n,name:n})),
+      onSave:customExercises=>saveCustom({customExercises})})},
+    {label:'Архивировать в библиотеке',icon:'archive',run:()=>archive(name,true)},
+    !inUse&&{label:'Удалить',icon:'trash',danger:true,run:()=>remove(name)}
+   ]});
+ });
  function persist(){baseBridge.setState(view.group,view.query);try{localStorage.setItem(KEY,JSON.stringify({version:1,view}));}catch{}}
  function info(name){const known=data.exercises[norm(name)];if(known)return known;const old=f5ExerciseInfo(name),own=state.customExerciseDetails?.[name];return {name,group:old.group||'Мои упражнения',equipment:own?.equipment||old.equipment||'Уточнить',level:own?.level||old.level||'Уточнить',movement:'Пользовательское упражнение',primary:[own?.group||old.group],secondary:own?.secondary?[own.secondary]:[],regions:[own?.group||old.group],support:[],contentStatus:'custom',reviewStatus:'requires-specialist-review',technique:own?.steps?{setup:'Пользовательское описание',sequence:own.steps.split(/\n+/).filter(Boolean),alignment:'Положение требует индивидуальной проверки.',breathing:'Контроль дыхания согласуйте с техникой.',finish:'Безопасно вернитесь к опоре.',mistakes:(own.mistakes||'').split(/\n+/).filter(Boolean),cues:own.description?[own.description]:[]}:null,image:{frames:[],kind:'custom',credit:'Пользовательское описание',status:'custom',sharedWith:[]}};}
  const photo=name=>state.n9UserPhotos?.[name]||null;
@@ -33,14 +95,14 @@
  function updateResults(){const el=$('vs-results');if(!el)return;
   if(!view.group&&!view.query){el.innerHTML=groupRows();$('vs-result-count').textContent=`${catalog().length} упражнений · ${new Set(catalog().map(x=>x.group)).size} групп`;return;}
   const rows=results();$('vs-result-count').textContent=`${rows.length} упражнений${view.group?' · '+(labels[view.group]||view.group):''}`;
-  el.innerHTML=rows.length?`<div class="vs-exercise-list">${rows.slice(0,view.limit).map(x=>`<article class="vs-exercise"><button class="vs-thumb" data-vs-action="detail" data-vs-args="${esc(JSON.stringify([x.name]))}" aria-label="Открыть ${esc(x.name)}"><img src="${esc(source(x.name)||placeholder(x.name))}" data-vs-photo="${esc(x.name)}" ${artAttributes(x.name)} alt="${esc(x.name)}" width="104" height="104" loading="lazy" decoding="async"></button><div class="vs-exercise-copy"><button class="vs-name" data-vs-action="detail" data-vs-args="${esc(JSON.stringify([x.name]))}">${esc(x.name)}</button><p>${esc(labels[x.group]||x.group)} · ${esc(x.equipment)}</p><p>${esc(x.movement)} · ${esc(x.level)}</p></div>${action('detail','',[x.name],'quiet','ⓘ').replace('type="button"',`type="button" aria-label="Техника ${esc(x.name)}"`)}</article>`).join('')}</div>${rows.length>view.limit?action('more','Показать ещё',[],'fp-full'):''}`:`<div class="fp-empty"><h3>Нет совпадений</h3><p>Измени запрос или сбрось фильтры.</p>${action('reset','Сбросить фильтры')}</div>`;
+  el.innerHTML=rows.length?`<div class="vs-exercise-list">${rows.slice(0,view.limit).map(x=>`<article class="vs-exercise" ${x.contentStatus==='custom'?`data-personal-exercise="${esc(x.name)}"`:''}><button class="vs-thumb" data-vs-action="detail" data-vs-args="${esc(JSON.stringify([x.name]))}" aria-label="Открыть ${esc(x.name)}"><img src="${esc(source(x.name)||placeholder(x.name))}" data-vs-photo="${esc(x.name)}" ${artAttributes(x.name)} alt="${esc(x.name)}" width="104" height="104" loading="lazy" decoding="async"></button><div class="vs-exercise-copy"><button class="vs-name" data-vs-action="detail" data-vs-args="${esc(JSON.stringify([x.name]))}">${esc(x.name)}</button><p>${esc(labels[x.group]||x.group)} · ${esc(x.equipment)}</p><p>${esc(x.movement)} · ${esc(x.level)}</p></div>${x.contentStatus==='custom'?`<button type="button" class="fp-btn dots" data-forge-more aria-label="Действия упражнения · ${esc(x.name)}">⋯</button>`:action('detail','',[x.name],'quiet','ⓘ').replace('type="button"',`type="button" aria-label="Техника ${esc(x.name)}"`)}</article>`).join('')}</div>${rows.length>view.limit?action('more','Показать ещё',[],'fp-full'):''}`:`<div class="fp-empty"><h3>Нет совпадений</h3><p>Измени запрос или сбрось фильтры.</p>${action('reset','Сбросить фильтры')}</div>`;
  }
  function render(){
   const page=$('library');if(!page)return;let root=$('y8LibRoot');if(!root){root=document.createElement('div');root.id='y8LibRoot';page.append(root);}for(const el of page.children)if(el!==root&&!el.classList.contains('navhead'))el.hidden=true;
   const groupItems=catalog().filter(x=>!view.group||x.group===view.group).map(x=>info(x.name));
   const select=(key,label)=>`<label>${label}<select data-vs-filter="${key}"><option value="Все">Все</option>${[...new Set(groupItems.map(x=>x[key]))].sort((a,b)=>a.localeCompare(b,'ru')).map(v=>`<option ${view[key]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
   const iconButton=(name,label,icon)=>action(name,'',[],'quiet vs-icon',icon).replace('type="button"',`type="button" aria-label="${label}"`);
-  root.innerHTML=`<div class="vs-library-head">${view.group?action('back','Группы',[],'quiet','←'):'<h2>Упражнения</h2>'}<div class="vs-header-tools">${view.group?'':iconButton('searchToggle','Поиск упражнений','⌕')}${iconButton('custom','Добавить своё упражнение','＋')}</div></div>${view.group?`<div class="vs-selected-group">${muscle(view.group)}<div><h2>${esc(labels[view.group]||view.group)}</h2><p>Выбери движение и проверь особенности варианта.</p></div></div>`:''}<label class="vs-search" ${view.group||view.query||view.searchOpen?'':'hidden'}><span>Поиск ${view.group?'в группе':'по каталогу'}</span><input type="search" id="vs-query" value="${esc(view.query)}" placeholder="Название или оборудование" autocomplete="off"></label>${view.group?`<details class="vs-filters" ${view.equipment!=='Все'||view.movement!=='Все'||view.level!=='Все'?'open':''}><summary>Фильтры</summary><div class="vs-filter-grid">${select('equipment','Оборудование')}${select('movement','Движение')}${select('level','Уровень')}</div>${action('reset','Сбросить',[],'quiet')}</details>`:''}<p id="vs-result-count" class="vs-caption" role="status" ${view.group||view.query||view.searchOpen?'':'hidden'}></p><div id="vs-results"></div>`;
+  root.innerHTML=`<div class="vs-library-head">${view.group?action('back','Группы',[],'quiet','←'):'<h2>Упражнения</h2>'}<div class="vs-header-tools">${view.group?'':iconButton('searchToggle','Поиск упражнений','⌕')}${iconButton('custom','Добавить своё упражнение','＋')}</div></div>${view.group?`<div class="vs-selected-group">${muscle(view.group)}<div><h2>${esc(labels[view.group]||view.group)}</h2><p>Выбери движение и проверь особенности варианта.</p></div></div>`:''}<label class="vs-search" ${view.group||view.query||view.searchOpen?'':'hidden'}><span>Поиск ${view.group?'в группе':'по каталогу'}</span><input type="search" id="vs-query" value="${esc(view.query)}" placeholder="Название или оборудование" autocomplete="off"></label>${view.group?`<details class="vs-filters" ${view.equipment!=='Все'||view.movement!=='Все'||view.level!=='Все'?'open':''}><summary>Фильтры</summary><div class="vs-filter-grid">${select('equipment','Оборудование')}${select('movement','Движение')}${select('level','Уровень')}</div>${action('reset','Сбросить',[],'quiet')}</details>`:''}<p id="vs-result-count" class="vs-caption" role="status" ${view.group||view.query||view.searchOpen?'':'hidden'}></p>${archiveControls()}<div id="vs-results"></div>`;
   $('vs-query').oninput=e=>{view.query=e.target.value;view.limit=40;updateResults();persist();};root.querySelectorAll('[data-vs-filter]').forEach(el=>el.onchange=()=>{view[el.dataset.vsFilter]=el.value;view.limit=40;updateResults();persist();});updateResults();baseBridge.setState(view.group,view.query);
  }
  function muscleIllustration(x){return ForgeArtStandards.muscleGroup(x.group)?muscle(x.group):'<p>Иллюстрация группы не готова.</p>';}
@@ -58,7 +120,7 @@
  window.f5OpenCard=(name,mode='info')=>window.y8OpenCard(encodeURIComponent(name),'library',mode);
  function close(host){if(host==='x7DetailBack')x7CloseDetail();else y8CloseDetail();}
  function refreshImage(name){for(const [host,d] of details)if(d.name===name&&$(host)?.classList.contains('show'))renderDetail(name,host,d.mode,true);document.querySelectorAll('[data-vs-photo]').forEach(img=>{if(img.dataset.vsPhoto===name){img.src=source(name)||placeholder(name);img.dataset.vsKind=source(name)?'vector':'missing';}});}
- const actions={searchToggle:()=>{view.searchOpen=!view.searchOpen;render();if(view.searchOpen)$('vs-query').focus();persist();},group:chooseGroup,back:()=>f6HandleAndroidBack(),detail:name=>y8OpenCard(encodeURIComponent(name),'library','info'),custom:()=>f5EditCustom(''),more:()=>{view.limit+=40;updateResults();persist();},reset:()=>{view.query='';view.equipment=view.movement=view.level='Все';view.limit=40;render();persist();},close:host=>{const d=details.get(host);if(d)f6HandleAndroidBack();},photo:name=>n9UploadImage(encodeURIComponent(name)),removePhoto:name=>n9RemoveImage(encodeURIComponent(name)),edit:name=>{y8CloseDetail();x7CloseDetail();f5EditCustom(name);},add:host=>host==='x7DetailBack'?x7AddFromDetail():y8AddCurrent()};
+ const actions={undoRemoval,reveal:name=>archive(name,false),searchToggle:()=>{view.searchOpen=!view.searchOpen;render();if(view.searchOpen)$('vs-query').focus();persist();},group:chooseGroup,back:()=>f6HandleAndroidBack(),detail:name=>y8OpenCard(encodeURIComponent(name),'library','info'),custom:()=>f5EditCustom(''),more:()=>{view.limit+=40;updateResults();persist();},reset:()=>{view.query='';view.equipment=view.movement=view.level='Все';view.limit=40;render();persist();},close:host=>{const d=details.get(host);if(d)f6HandleAndroidBack();},photo:name=>n9UploadImage(encodeURIComponent(name)),removePhoto:name=>n9RemoveImage(encodeURIComponent(name)),edit:name=>{y8CloseDetail();x7CloseDetail();f5EditCustom(name);},add:host=>host==='x7DetailBack'?x7AddFromDetail():y8AddCurrent()};
  document.addEventListener('click',e=>{const b=e.target.closest('[data-vs-action]');if(!b)return;const fn=actions[b.dataset.vsAction];if(fn){e.preventDefault();fn(...JSON.parse(b.dataset.vsArgs||'[]'));}});
  document.addEventListener('input',e=>{if(!e.target.matches('[data-vs-note]'))return;const name=e.target.dataset.vsNote,host=e.target.dataset.vsHost,next={...(state.n8ExerciseNotes||{}),[name]:e.target.value};try{forgeCommitDiary({...state,n8ExerciseNotes:next});$('vs-note-status-'+host).textContent='Заметка сохранена.';ForgeNavigation.markSaved(host);}catch{$('vs-note-status-'+host).textContent='Не сохранено: недостаточно места. Прежняя заметка сохранена.';ForgeNavigation.markDirty(host);}});
  function localBack(){if(view.group){showGroups();return true;}if(view.query){view.query='';render();persist();return true;}return false;}

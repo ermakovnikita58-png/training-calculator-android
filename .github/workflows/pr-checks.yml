@@ -38,6 +38,11 @@ jobs:
       - run: node scripts/screen-layout-browser.cjs
       - run: node scripts/cycle-interface-browser.cjs
       - run: node scripts/unified-hub-browser.cjs
+      - run: node --test scripts/weekly-load.test.cjs scripts/workout-review-test.cjs
+      - run: node scripts/cycle-library-browser.cjs
+      - run: node scripts/weekly-load-browser.cjs
+      - run: node scripts/ui-actions-browser.cjs
+      - run: node scripts/workout-review-browser.cjs
       - run: node --test scripts/product-10x.test.cjs
       - run: node scripts/product-10x-browser.cjs
       - run: npm run test:catalog-picker

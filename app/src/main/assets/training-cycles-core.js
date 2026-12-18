@@ -109,7 +109,8 @@
             ...unit,
             sets: config.sets === null ? null : num(config.sets, 1, limits.sets, true) ?? (day.importSource ? null : 3),
             [duration]: config[duration] === null ? null : num(config[duration], 1, limits[duration], true) ?? (day.importSource ? null : 10),
-            weight: config.weight === null ? null : num(config.weight, 0, limits.weight) ?? (day.importSource ? null : 20),
+            // A missing working weight is not a measurement.
+            weight: num(config.weight, 0, limits.weight),
           },
           rest: num(config.rest, 10, 1800, true) ?? null,
         };
@@ -258,11 +259,18 @@
       [['percent','high'],['reps','upper'],['holds','holdsMax'],['seconds','longest']].every(([a,b])=>
         p[a]===undefined || p[b]===undefined || p[a]<=p[b]);
   }
+  const loadFields = new Set(['sets','reps','upper','percent','high','weight','holds','holdsMax','seconds','longest','effort']);
+  function validFlags(week, legacyRows) {
+    return ['excluded','inherit'].every(k => week[k]===undefined || record(week[k]) &&
+      Object.entries(week[k]).every(([id,on])=>on===true && (legacyRows ? legacyRows.has(id) : text(id,3000) && id.startsWith('p:'))));
+  }
   function validWeek(w) {
     return record(w) && Object.hasOwn(phases,w.kind) && text(w.slot,20) &&
       [w.block,w.local,w.size].every(n=>integer(n,1,52)) && (!w.name || text(w.name,100)) &&
       validParams(w.plan) && ['sets','percent','reps'].every(k=>w.plan[k]!=null) && validParams(w.overrides) && record(w.rules) &&
-      Object.values(w.rules).every(validParams) && record(w.loads) && !Object.keys(w.loads).length;
+      Object.values(w.rules).every(validParams) && validFlags(w) &&
+      (w.shareWithHolds===undefined || record(w.shareWithHolds) && Object.entries(w.shareWithHolds).every(([k,v])=>['percent','sets'].includes(k) && v===true)) &&
+      record(w.loads) && !Object.keys(w.loads).length;
   }
   function applyWeek(weeks,index,change,scope='week',from=0) {
     const source=weeks[index];
@@ -281,10 +289,13 @@
   }
   function parameters(c,w,row) {
     const values={}, origins={};
+    // Resetting one row for this week must not clear its profile or affect other weeks.
+    const inherit=w.inherit?.[row.key];
+    const inherited=params=>inherit && params ? Object.fromEntries(Object.entries(params).filter(([k])=>!loadFields.has(k))) : params;
     const layers=[
       ['Шаблон',w.plan],['Блок',c.blocks[w.block]],['Неделя',w.overrides],
-      ['Программа',c.programLoads[row.programKey]],['Программа на неделе',w.rules[row.programKey]],
-      ['Упражнение',row.spec.params],['Упражнение на неделе',w.rules[row.key]]
+      ['Программа',inherited(c.programLoads[row.programKey])],['Программа на неделе',inherited(w.rules[row.programKey])],
+      ['Упражнение',inherited(row.spec.params)],['Упражнение на неделе',w.rules[row.key]]
     ];
     for (const [source,params] of layers) {
       if (!params) continue;
@@ -292,6 +303,18 @@
         if (params[lo]!=null && params[hi]==null) {values[hi]=params[lo]; origins[hi]=source;}
       }
       for (const [key,value] of Object.entries(params)) {values[key]=value;origins[key]=source;}
+    }
+    // Older plans never prescribed a hold from a dynamic percentage alone.
+    // Opt in only on a deliberate weekly edit, and keep explicit static rules.
+    if (w.shareWithHolds && row.spec.motion==='hold') {
+      if (w.shareWithHolds.percent && values.effort==null && w.overrides.percent!=null) {
+        values.effort=w.overrides.percent;
+        origins.effort='Неделя';
+      }
+      if (w.shareWithHolds.sets && values.holds==null && w.overrides.sets!=null) {
+        values.holds=w.overrides.sets;
+        origins.holds='Неделя';
+      }
     }
     if (!validParams(values)) throw Error('Проверь диапазон нагрузки для «'+row.name+'».');
     return {values,origins};
@@ -308,18 +331,20 @@
       ...(timed?{unit:'seconds',seconds:p.seconds??basis?.seconds??row.original.seconds??null,
         longest:p.longest,holdsMax:p.holdsMax,effort:p.effort}:{reps:p.reps,upper:p.upper}),
       ...(s.motion==='eccentric'?{tempo:p.tempo}:{}), rest:p.rest??row.rest,notes:p.notes,
-      rpe:p.rpe,rir:p.rir,origins,weight:p.weight??s.manual??null,percent:null,raw:null,basis:null};
+       rpe:p.rpe,rir:p.rir,origins,weight:p.weight??(w.inherit?.[row.key]?null:s.manual)??null,percent:null,raw:null,basis:null};
     if (['band','body'].includes(s.motion) && result.weight===null) result.weight=0;
     // Test weeks record attempts in the same journal. No work percentage is prescribed.
     if (w.kind==='test' && ['test5','test1','competition'].includes(w.event)) {
       result.weight=p.weight??null;
       return result;
     }
+    const inherit=w.inherit?.[row.key];
+    if (w.excluded?.[row.key]) return {...result,effort:undefined};
     const pct=s.motion==='hold'?p.effort:s.motion==='dynamic'?p.percent:null;
     const high=s.motion==='hold'?pct:p.high??pct;
-    if (!basis || !pct || s.pick==='manual' || p.weight!=null || s.motion==='hold' && result.seconds!==basis.seconds) return result;
+    if (!basis || !pct || !inherit && s.pick==='manual' || p.weight!=null || s.motion==='hold' && result.seconds!==basis.seconds) return result;
     result.range=[tidy(basis.value*pct/100),tidy(basis.value*high/100)];
-    result.percent=s.pick==='low'?pct:s.pick==='high'?high:tidy((pct+high)/2);
+    result.percent=s.pick==='low'||s.pick==='manual'?pct:s.pick==='high'?high:tidy((pct+high)/2);
     const calc=rounded(basis.value,result.percent,s.step,s.round);
     return {...result,step:s.step,round:s.round,basis,raw:calc?.raw??null,weight:calc?.weight??null};
   }
@@ -486,21 +511,22 @@
     const savedBase = row.selected ? cycle.bases[basisKey(row)] : null;
     const seconds = durationKey(row) === 'seconds';
     const base = savedBase && (savedBase.type === 'hold') === seconds ? savedBase : null;
-    const saved = cycle.weeks[index].loads[row.id] || {};
+    const week=cycle.weeks[index], common=week.common||{};
+    const saved = week.loads[row.id] || {};
     const field = durationKey(row);
     if (!row.selected) return { ...row.original, sets: saved.sets ?? row.original.sets,
       [field]: saved[field] ?? row.original[field], weight: saved.weight ?? row.original.weight, percent: null, raw: null, basis: null };
     // An explicit one-week weight is independent of the stored maximum.
     const manual=cycle.weeks[index].manualWeights?.[row.id];
     const plan = presetVolume(cycle, index, base?.type || (seconds ? 'hold' : 'trainingMax'), row.original);
-    const percent = saved.percent ?? plan.percent;
-    const result = { sets: saved.sets ?? plan.sets, percent, ...(seconds
-      ? { unit: 'seconds', seconds: saved.seconds ?? base?.seconds ?? null }
-      : { reps: saved.reps ?? plan.reps }) };
-    if(manual!=null)return {...result,percent:null,raw:null,weight:manual,basis:null};
+    const percent = saved.percent ?? common.percent ?? plan.percent;
+    const result = { sets: saved.sets ?? common.sets ?? plan.sets, percent, ...(seconds
+      ? { unit: 'seconds', seconds: saved.seconds ?? common.seconds ?? base?.seconds ?? null }
+      : { reps: saved.reps ?? common.reps ?? plan.reps }) };
+    if(manual!=null || week.excluded?.[row.id])return {...result,percent:null,raw:null,weight:manual??null,basis:null};
     const value = base?.adjustedValue ?? base?.value;
     const calc = base && calculate(value, percent, cycle.step);
-    const weight = calc && cycle.preset && saved.percent === undefined
+    const weight = calc && cycle.preset && saved.percent === undefined && common.percent === undefined
       ? presetWeight(base, cycle.step, calc) : calc?.weight;
     return { ...result, raw: calc?.raw ?? null, weight: weight ?? null, basis: base || null };
   }
@@ -625,7 +651,8 @@
     for (const session of pending) {
       if (session.state !== 'pending') continue;
       for (const row of session.day.rows) {
-        if (!session.snapshot && row.selected && !(plannedLoad(cycle, session.week, row).weight > 0)) missing.add(row.name);
+        if (!session.snapshot && row.selected && !cycle.weeks[session.week].excluded?.[row.id] &&
+            !(plannedLoad(cycle, session.week, row).weight > 0)) missing.add(row.name);
       }
     }
     return [...missing];
@@ -725,7 +752,7 @@
   }
 
   function validCycle(cycle) {
-    if (!record(cycle) || ![1,2].includes(cycle.version) || !text(cycle.id) || !text(cycle.programId) || !text(cycle.name) ||
+    if (!record(cycle) || (cycle.archived!==undefined && typeof cycle.archived!=='boolean') || ![1,2].includes(cycle.version) || !text(cycle.id) || !text(cycle.programId) || !text(cycle.name) ||
       !dateOK(cycle.start) || !(cycle.competition === '' || dateOK(cycle.competition) && cycle.competition >= cycle.start) ||
       !(cycle.version===2 ? ['active','paused','finished'].includes(cycle.status) : ['draft','active'].includes(cycle.status)) || !integer(cycle.stage, 0, 2) ||
       !['fixed', 'flexible'].includes(cycle.mode) || !range(cycle.step, 0.01, limits.step) ||
@@ -764,6 +791,8 @@
         v.week<cycle.weeks.length && v.date>=cycle.start && v.date<=endDate(cycle))) return false;
     }
     if (cycle.version===1 && !cycle.weeks.every(week => record(week) && (week.kind === null || kinds.includes(week.kind)) &&
+      validFlags(week,rows) && (week.common===undefined || validParams(week.common) &&
+        Object.keys(week.common).every(k=>['percent','sets','reps','seconds','notes'].includes(k))) &&
       (week.manualWeights===undefined || record(week.manualWeights) && Object.entries(week.manualWeights).every(([id,n])=>rows.has(id)&&range(n,0,limits.weight))) &&
       record(week.loads) && Object.entries(week.loads).every(([key, update]) => rows.has(key) && record(update) &&
         Object.entries(update).every(([field, value]) => {
@@ -831,5 +860,5 @@
     durationKey, includesProgram, holdBasis, sessionKey,
     basisKey, weekKind, calculate, plannedLoad, basisFromSet, trainingMaxFrom, journalSets, sessions, readiness, snapshot, progress,
     validBasis, validCycle, validateArchive, phases, armPlan, calendar, validWeek, fields, validParams, applyWeek,
-    rounded, parameters, sensitive, buildCycle, freezePast, validSpec, feedback, validSnapshot });
+    rounded, parameters, isLoadField:key=>loadFields.has(key), sensitive, buildCycle, freezePast, validSpec, feedback, validSnapshot });
 });

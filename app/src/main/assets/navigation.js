@@ -12,7 +12,7 @@
   const surfaceRoutes = new Map();
   const surfaceContent = el => el.querySelector('#modalBody,#n9ModalContent')?.firstChild || el.firstChild;
   const editableSurfaces = new Set(['n8-program','n8-day','f5EditBack','n9Modal','modalback']);
-  const reopen = ['openModal','forgeOpenFoodModal','n10EditRecipe','f5EditCustom','f5OpenCard','y8OpenCard','x7OpenDetail','n9WorkoutNote','n9Plates','n9RestSettings','forgeOpenProgressionAdvice','forgeOpenQuickFood','forgeOpenWeeklyCheckIn','forgeOpenTransfer'];
+  const reopen = ['openModal','forgeOpenFoodModal','n10EditRecipe','f5EditCustom','f5OpenCard','y8OpenCard','x7OpenDetail','n9WorkoutNote','n8FinishWorkout','n9Plates','n9RestSettings','forgeOpenProgressionAdvice','forgeOpenQuickFood','forgeOpenWeeklyCheckIn','forgeOpenTransfer'];
   const originalShow = showPage, originalEditorBack = window.ForgeEditorNavigation?.back;
   // The secondary pages used to be body siblings AFTER a viewport-high .app.
   const app = document.querySelector('.app');
@@ -34,7 +34,7 @@
     return {page,y:scrollY,screen:ForgeScreenNavigation.snapshot(),fields:values(byId(page)),library:ForgeLibraryNavigation.snapshot(),
       food:page==='foodcatalog'?window.ForgeFoodNavigation?.snapshot():null,
       coach:page==='nutritionCoach'&&byId('nc-age')?ForgeCoach.snapshot():null,
-      surfaces:overlays().filter(el=>surfaceRoutes.get(el.id)?.node===surfaceContent(el)).map(el=>({id:el.id,route:surfaceRoutes.get(el.id).route,fields:values(el),y:el.scrollTop,dirty:dirty.has(el.id)})),
+      surfaces:overlays().filter(el=>surfaceRoutes.get(el.id)?.node===surfaceContent(el)).map(el=>({id:el.id,route:surfaceRoutes.get(el.id).route,fields:values(el),review:el.id==='n9Modal'?window.ForgeWorkoutReview?.panels():undefined,y:el.scrollTop,dirty:dirty.has(el.id)})),
       editor:overlays().some(el=>el.id.startsWith('n8-'))?(()=>{const e=overlays().filter(el=>el.id.startsWith('n8-')).at(-1);return {id:e.id,data:ForgeEditorNavigation.snapshot(),fields:values(e),y:e.scrollTop,dirty:[...dirty]}})():null};
   }
   function persist() {
@@ -60,7 +60,7 @@
     document.querySelector('.top').inert=!!top();document.querySelector('.tabbar').inert=!!top();
     notify();
   }
-  function canBack() {return !!window.ForgeProgramMenu?.isOpen()||!!window.ForgeCalendar?.isOpen()||!!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
+  function canBack() {return !!window.ForgeActions?.isOpen()||!!window.ForgeCalendar?.isOpen()||!!window.ForgeCycles?.isOpen()||!!top()||frames.length>0||active()!=='home';}
   function allowCloseEditor() {
     if(editorApproved||restoring)return true;
     const id=top()?.id;
@@ -96,7 +96,13 @@
       for(const surface of (frame.surfaces||[]).slice(0,5)){
         if(!reopen.includes(surface.route?.name)||!Array.isArray(surface.route.args)||surface.route.args.length>4)continue;
         window[surface.route.name]?.(...surface.route.args);
-        const el=byId(surface.id);if(el){restoreValues(el,surface.fields);el.scrollTop=surface.y||0;if(surface.dirty)dirty.add(surface.id);}
+        const el=byId(surface.id);
+        if(!el?.classList.contains('show'))continue;
+        if(surface.review)window.ForgeWorkoutReview.restorePanels(surface.review);
+        restoreValues(el,surface.fields);
+        if(surface.review)window.ForgeWorkoutReview.refreshEdits();
+        el.scrollTop=surface.y||0;
+        if(surface.dirty)dirty.add(surface.id);
       }
       announce();
       focus(top()||byId(frame.page));
@@ -127,7 +133,7 @@
     if(busy)return 'handled';busy=true;
     try {
       commitFocusedField();
-      if(window.ForgeProgramMenu?.dismiss()||window.ForgeCalendar?.back()||window.ForgeCycles?.back())return 'handled';
+      if(window.ForgeActions?.dismiss()||window.ForgeCalendar?.back()||window.ForgeCycles?.back())return 'handled';
       if(closeTop())return 'handled';
       if(active()==='library'&&window.ForgeExerciseLibrary?.back()){persist();return 'handled';}
       if(active()==='nutritionCoach'&&ForgeCoach.backStep()){persist();return 'handled';}
@@ -151,6 +157,10 @@
   window.n8Back=()=>closeTop();
   // Existing inline Back buttons now return through the same history.
   document.addEventListener('click',event=>{
+    // The old backdrop onclick closed the editor directly, bypassing the dirty guard.
+    if(event.target===top()&&event.target.matches('#modalback,#n9Modal,#f5EditBack,#f5DetailBack')){
+      event.preventDefault();event.stopImmediatePropagation();back();return;
+    }
     const button=event.target.closest('button');if(!button)return;
     const action=button.getAttribute('onclick')||'';
     if(/^\s*(closeModal|n9Close|f5CloseEditor)\(\)\s*;?\s*$/.test(action)&&top()){
@@ -170,13 +180,14 @@
     const previous=observed.split(',');observed=key;
     let opened=false;
     for(const el of visible)if(!previous.includes(el.id)){opened=true;originFocus=document.activeElement;overlayOrder=overlayOrder.filter(id=>id!==el.id);overlayOrder.push(el.id);el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');}
+    for(const id of previous)if(id&&!visible.some(el=>el.id===id)&&!id.startsWith('n8-'))dirty.delete(id);
     announce();
     if(opened)byId('toast')?.classList.remove('show');
     if(opened||previous.some(id=>id&&!visible.some(el=>el.id===id)))focus(top()||byId(active()));
     persist();
   });
   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class'],childList:true});
-  window.ForgeNavigation={go,back,canBack,persist,allowCloseEditor,notify,surfaceOpened(id,name,args){const el=byId(id);if(el&&reopen.includes(name)){surfaceRoutes.set(id,{route:{name,args:clone(args)},node:surfaceContent(el)});announce();persist();}},beforeOverlay:persist,markSaved:id=>dirty.delete(id),markDirty:id=>dirty.add(id),inspect:()=>({current:active(),depth:frames.length,overlay:window.ForgeCalendar?.isOpen()?'forge-calendar':window.ForgeCycles?.isOpen()?'forge-cycle':top()?.id||null})};
+  window.ForgeNavigation={go,back,canBack,persist,allowCloseEditor,notify,surfaceOpened(id,name,args){const el=byId(id);if(el&&reopen.includes(name)){surfaceRoutes.set(id,{route:{name,args:clone(args)},node:surfaceContent(el)});announce();persist();}},beforeOverlay:persist,markSaved:id=>dirty.delete(id),markDirty:id=>dirty.add(id),inspect:()=>({current:active(),depth:frames.length,overlay:window.ForgeActions?.isOpen()?'fp-program-sheet':window.ForgeCalendar?.isOpen()?'forge-calendar':window.ForgeCycles?.isOpen()?'forge-cycle':top()?.id||null})};
   for(const name of reopen){
     const original=window[name];if(typeof original!=='function')continue;
     window[name]=function(...args){const result=original.apply(this,args),el=top();if(el){if(!restoring){dirty.delete(el.id);if(el.id==='modalback'){el.scrollTop=0;el.querySelector('.modal')?.scrollTo(0,0);}}surfaceRoutes.set(el.id,{route:{name,args:clone(args)},node:surfaceContent(el)});persist();}return result;};

@@ -15,7 +15,7 @@
 
   function suggest(workout, program, history) {
     if (!workout || workout.trainingCycle || workout.cycleMeta || workout.programId !== program?.id ||
-        !program.progression?.enabled || !workout.programDay) return [];
+        !program?.progression?.enabled || !workout.programDay) return [];
     const day = program.days.find(row => row.day === workout.programDay);
     if (!day) return [];
     const result = [];
