@@ -9,6 +9,8 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
   const title = c => nameOf(c) + (c.cfg ? ' · черновик' : '');
   const more = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
     [5,12,19].map(y => '<circle cx="12" cy="'+y+'" r="2"/>').join('') + '</svg>';
+  const decimal = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6});
+  const amount = (low,high) => decimal.format(low)+(high!=null && high>low?'–'+decimal.format(high):'');
   let undo;
 
   function entry(c) {
@@ -190,11 +192,13 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
             for(const day of c.days)for(const exercise of day.rows){
               const load=model.plannedLoad(c,i,exercise);
               const values=[exercise.name];
-              if(load.percent!=null)values.push(load.percent+'%');
-              if(load.basis)values.push('база '+load.basis.value+' кг');
-              if(load.weight!=null)values.push(load.weight+' кг');
-              const target=load.seconds!=null?load.seconds+' с':load.reps;
-              if(load.sets && target)values.push(load.sets+' × '+target);
+              if(load.percent!=null)values.push(amount(load.percent)+'%');
+              if(load.basis)values.push('база '+amount(load.basis.adjustedValue??load.basis.value)+' кг');
+              if(load.weight!=null)values.push(amount(load.weight)+' кг');
+              if(load.sets && (load.seconds || load.reps)) {
+                const target=load.seconds?amount(load.seconds,load.longest)+' с':amount(load.reps,load.upper);
+                values.push(amount(load.sets,load.holdsMax)+' × '+target);
+              }
               const line=document.createElement('p');
               line.textContent=values.join(' · ');
               content.append(line);

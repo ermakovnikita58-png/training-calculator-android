@@ -91,7 +91,7 @@ body button.dots[data-forge-more] {
 .fa-input label,.fa-archive summary {color:var(--fp-secondary);font-size:var(--fa-caption)}
 .fa-archive summary {display:flex;align-items:center;min-height:var(--fa-touch)}
 .fa-archive button {margin-bottom:var(--fp-s2)}
-.fa-input :is(input,textarea) {
+.fa-input :is(input,textarea),#fp-program-sheet .fl-versions select {
   background:var(--fp-sunken);
   padding:var(--fp-s3);
   color:var(--fp-text);

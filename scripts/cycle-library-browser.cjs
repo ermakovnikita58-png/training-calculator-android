@@ -74,6 +74,13 @@ async function run(browser,width){
     const preview=legacy.locator('+ details');
     await preview.locator('summary').click();
     await preview.getByText('73%',{exact:false}).first().waitFor();
+    const picker=preview.getByRole('combobox',{name:'Неделя резервной копии'});
+    assert.ok((await picker.boundingBox()).height>=48);
+    await picker.selectOption('1');
+    assert.doesNotMatch(await preview.innerText(),/73%/);
+    await picker.selectOption('0');
+    await preview.scrollIntoViewIfNeeded();
+    await shot('inspect');
     assert.equal(await page.evaluate(()=>state.trainingCycles.length),2);
     await legacy.click();
     assert.deepEqual(await page.evaluate(()=>state.trainingCycles.map(c=>[c.weeks[0].loads.e0.percent,!!c.archived])),[[63,false],[62,false],[73,true]]);
