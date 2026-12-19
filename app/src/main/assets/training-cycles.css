@@ -1,5 +1,5 @@
-/* Program cycles share FORGE's dark surfaces and lime actions. */
-.fc-dialog, .fc-card { --fc-accent: #c7f36b; }
+/* Program cycles share FORGE's dark surfaces and shared accent. */
+.fc-dialog, .fc-card { --fc-accent: var(--fp-primary); }
 .fc-dialog {
   width: min(620px, calc(100% - 20px));
   max-width: none;

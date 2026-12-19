@@ -128,9 +128,18 @@ class CycleAppearanceTest {
         capture(name)
     }
 
+    private fun openPrograms(scenario: ActivityScenario<MainActivity>) {
+        if (js(scenario,"Boolean(document.querySelector('.tabbar [data-page=plan]'))") == "true") {
+            click(scenario, ".tabbar [data-page=plan]")
+        } else {
+            click(scenario, ".tabbar [data-page=workout]")
+            click(scenario, """#workout .forge-sections [data-fp-params='["plan"]']""")
+        }
+    }
+
     private fun startFreshBuilder(scenario: ActivityScenario<MainActivity>) {
         js(scenario,"ForgeCycles.close(); localStorage.removeItem('forge_cycle_builder_v2'); showPage('home');true")
-        click(scenario,".tabbar [data-page=plan]")
+        openPrograms(scenario)
         click(scenario,"#plan .fp-tools button")
         click(scenario,"#cycles [data-fc=new]")
         click(scenario,"#forge-cycle [data-fc=scratch]")
@@ -151,7 +160,7 @@ class CycleAppearanceTest {
               showPage('home');
             })()
         """.trimIndent())
-        click(scenario,".tabbar [data-page=plan]")
+        openPrograms(scenario)
         if (js(scenario,"!!document.querySelector('#plan .fp-tools')") == "true") {
             click(scenario,"#plan .fp-tools button")
             click(scenario,"#cycles [data-fc=open-id][data-cycle=theme-classic]")
@@ -213,7 +222,7 @@ class CycleAppearanceTest {
             ready(scenario)
             scenario.onActivity { activity ->
                 val web = requireNotNull(findWeb(activity.window.decorView))
-                assertEquals(Color.rgb(13, 21, 16),((web.parent as View).background as ColorDrawable).color)
+                assertEquals(Color.rgb(16, 18, 22),((web.parent as View).background as ColorDrawable).color)
                 val appearance = androidx.core.view.WindowCompat.getInsetsController(activity.window,web)
                 assertFalse(appearance.isAppearanceLightStatusBars)
                 assertFalse(appearance.isAppearanceLightNavigationBars)
@@ -222,7 +231,7 @@ class CycleAppearanceTest {
             for (page in listOf("home","plan","workout","library","nutrition","progress","profile","account")) {
                 js(scenario,"ForgeCycles.close();showPage('$page');true")
                 waitFor(scenario,"ForgeNavigation.inspect().current==='$page'")
-                val expected = if (page in listOf("plan","workout","progress")) "rgb(13, 18, 21)" else "rgb(13, 21, 16)"
+                val expected = "rgb(16, 18, 22)"
                 assertEquals(JSONObject.quote(expected),js(scenario,"getComputedStyle(document.body).backgroundColor"))
             }
             seedClassic(scenario)
@@ -341,7 +350,7 @@ class CycleAppearanceTest {
     }
 
     @Test fun weeklyUpgrade() {
-        assumeTrue(args.getString("forgeCycleTheme") == "weekly-after")
+        assumeTrue(args.getString("forgeCycleTheme") in setOf("weekly-after","orange-after"))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             js(scenario, """
@@ -366,6 +375,10 @@ class CycleAppearanceTest {
                 })()
             """.trimIndent())
             click(scenario, "#plan .fp-tools button")
+            if (args.getString("forgeCycleTheme") == "orange-after") {
+                assertEquals("\"#ff8050\"",js(scenario,
+                    "getComputedStyle(document.documentElement).getPropertyValue('--fp-primary').trim()"))
+            }
             screen(scenario, "weekly-library", 390)
             tap(scenario, "#cycles [data-cycle=weekly-upgrade]", hold = true)
             waitFor(scenario, "ForgeActions.isOpen() && !ForgeCycles.isOpen()")
@@ -377,6 +390,10 @@ class CycleAppearanceTest {
             screen(scenario, "weekly-overview", 390)
             click(scenario, "#fc-body [data-cb=plan]")
             waitFor(scenario, "!!document.querySelector('[data-week-input][name=common-percent]')")
+            if (args.getString("forgeCycleTheme") == "orange-after") {
+                waitFor(scenario,"document.querySelector('.forge-load-table')?.rows.length===3")
+                screen(scenario, "orange-weekly-weights", 390)
+            }
             tap(scenario, "#fc-body [name=common-percent]")
             waitFor(scenario,"document.body.classList.contains('forge-keyboard')")
             input(scenario, "#fc-body [name=common-percent]", "60")
@@ -425,7 +442,7 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             js(scenario,"showPage('home')")
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             click(scenario,"#plan .fp-tools button")
             click(scenario,"#cycles [data-fc=new]")
             captureWeb(scenario,"before-create")
@@ -477,7 +494,7 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             js(scenario,"ForgeCycles.close();showPage('home')")
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             click(scenario,"#plan .fp-tools button")
             click(scenario,"#cycles [data-cycle=legacy-draft]")
             waitFor(scenario,"document.querySelector('#fc-heading').textContent==='Сила и выносливость'")
@@ -544,7 +561,7 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             waitFor(scenario,"!state.programs.length && !state.workouts.length && !state.trainingCycles.length && !state.active")
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             click(scenario,"#plan .fp-tools button")
             screen(scenario,"hub",390)
             click(scenario,"#cycles [data-fc=new]")
@@ -700,7 +717,7 @@ class CycleAppearanceTest {
             js(scenario,"window.scrollTo(0,document.documentElement.scrollHeight)")
             if (!before) waitFor(scenario,"scrollY<=1 && document.scrollingElement.scrollHeight<=innerHeight+1")
             screen(scenario,"$prefix-workout",400)
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             waitFor(scenario,"document.querySelector('#plan.page.active')?.offsetHeight>0")
             js(scenario,"""(()=>{
                 const title=[...document.querySelectorAll('#plan h2')].find(e=>e.innerText.includes('Готовые программы'))
@@ -745,7 +762,7 @@ class CycleAppearanceTest {
             assertEquals("Customising templates must not change user data",original,js(scenario,data))
             click(scenario,".tabbar [data-page=home]")
             click(scenario,"#home .fp-heading-row .fp-configure")
-            click(scenario,"$sheet [data-move-row='1'] .fp-eye")
+            click(scenario,"$sheet [aria-label='Скрыть · Питание сегодня']")
             screen(scenario,"layout-customize",400)
             click(scenario,"$sheet [data-fp-action=saveOrder]")
             waitFor(scenario,"!document.querySelector('#fp-home-food')")
@@ -763,7 +780,7 @@ class CycleAppearanceTest {
             ready(scenario)
             js(scenario,"ForgeCycles.close();showPage('home')")
             waitFor(scenario,"document.querySelector('#fp-home-rhythm') && !document.querySelector('#fp-home-food')")
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             waitFor(scenario,"document.querySelector('#fp-plan-ready')?.hidden")
             click(scenario,"[aria-controls=fp-plan-ready]")
             waitFor(scenario,"""document.querySelectorAll('#plan [data-ready]').length===5 &&
@@ -791,7 +808,7 @@ class CycleAppearanceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ready(scenario)
             js(scenario,"ForgeCycles.close();showPage('home');true")
-            click(scenario,".tabbar [data-page=plan]")
+            openPrograms(scenario)
             click(scenario,"#plan [data-fc=open-id][data-cycle=old-cycle]")
             waitFor(scenario,"document.querySelector('#fc-heading').textContent==='План по неделям'")
             scenario.recreate()

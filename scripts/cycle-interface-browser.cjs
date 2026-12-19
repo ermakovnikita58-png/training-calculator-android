@@ -74,7 +74,10 @@ async function seedClassic(page) {
   });
 }
 
-const goPlan = page => page.locator('.tabbar [data-page="plan"]').click();
+const goPlan = async page => {
+  await page.locator('.tabbar [data-page="workout"]').click();
+  await page.locator('#workout .forge-sections').getByRole('button',{name:'Программы',exact:true}).click();
+};
 const box = page => page.locator('#forge-cycle');
 const act = (page, action) => box(page).locator(`[data-cb="${action}"]`).first();
 const field = (page, name) => box(page).locator(`[name="${name}"]`).first();

@@ -1,8 +1,8 @@
 <resources>
     <!-- Paired with the primary surface tokens in performance-tokens.css. -->
-    <color name="forge_window">#0d1510</color>
-    <color name="forge_surface">#18291e</color>
-    <color name="forge_text">#edf5eb</color>
-    <color name="forge_secondary">#acbdb0</color>
-    <color name="forge_accent">#c7f36b</color>
+    <color name="forge_window">#101216</color>
+    <color name="forge_surface">#191d23</color>
+    <color name="forge_text">#f2f3f5</color>
+    <color name="forge_secondary">#adb3be</color>
+    <color name="forge_accent">#ff8050</color>
 </resources>

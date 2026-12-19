@@ -48,7 +48,7 @@ async function run(browser,width,legacy){
       renderAll();
     },legacy);
     const before=await old();
-    await el('.tabbar [data-page=plan]').click();await el('#plan .fp-tools button').click();
+    await el('.tabbar [data-page=workout]').click();await el('#workout .forge-sections').getByRole('button',{name:'Программы',exact:true}).click();await el('#plan .fp-tools button').click();
     if(legacy){
       await el('#cycles [data-fc=open-id][data-cycle=old]').click();await cb('plan');
     }else{

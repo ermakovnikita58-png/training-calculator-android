@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const KEY = 'forge_navigation_v1', LIMIT = 40;
-  const titles = {home:'Главная',plan:'Программы',workout:'Тренировка',progress:'Статистика и история',nutrition:'Питание',nutritionCoach:'Nutrition Coach',library:'Библиотека упражнений',foodcatalog:'Продукты',meals:'Рецепты',cycles:'Тренировочные циклы',profile:'Профиль',account:'Настройки'};
+  const titles = {home:'Главная',plan:'Программы',workout:'Тренировки',progress:'Статистика и история',nutrition:'Питание',nutritionCoach:'Калькулятор КБЖУ',library:'Библиотека упражнений',foodcatalog:'Продукты',meals:'Рецепты',cycles:'Тренировочные циклы',profile:'Профиль',account:'Настройки'};
   const overlayIds = ['modalback','f5DetailBack','f5EditBack','x7BrowserBack','x7DetailBack','y8DetailBack','n8-program','n8-day','n8-picker','n9Modal'];
   const byId = id => document.getElementById(id);
   const active = () => document.querySelector('.page.active')?.id || 'home';

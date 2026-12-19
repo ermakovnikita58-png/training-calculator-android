@@ -1,0 +1,122 @@
+/* Shared navigation and surfaces for the orange FORGE layout. */
+.forge-inline {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.forge-inline>strong,#forge-cycle [data-forge-load-value] {color:var(--fp-primary)}
+.forge-sections,.forge-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:12px}
+.forge-sections>.fp-btn,.forge-shortcuts>.fp-btn {justify-content:flex-start;padding:10px 12px;text-align:start}
+.forge-sections .fp-icon,.forge-shortcuts .fp-icon {color:var(--fp-primary)}
+:is(#fp-history,#fp-nutrition-date,#fp-profile-settings,#fp-profile-data) {scroll-margin-top:70px}
+.top .fp-logo {width:26px;height:29px}
+.top .brand {font-size:1.13rem;letter-spacing:.045em;font-weight:850}
+.tabbar .tab.active {background:#30241f;color:var(--fp-primary)}
+:is(.fp-meter,.progressbar,.macro,.n8-progressline) {background:var(--fp-line)}
+.fp-week i {background:var(--fp-control-line)}
+.fp-week .done i {background:var(--fp-success)}
+.fp-chip.active,.pill.lime {background:var(--fp-raised);color:var(--fp-success)}
+.fp-program.active {border-color:var(--fp-primary)}
+#home .fp-heading-row .fp-eyebrow {color:var(--fp-secondary);font-size:.875rem;letter-spacing:0;text-transform:none;font-weight:500}
+#home .n8-heading {margin-top:0}
+#home .forge-today-training,#home .fp-block[data-block=food] .fp-card {
+  padding:16px;display:grid;gap:9px
+}
+#home .forge-today-training h2 {font-size:1.22rem}
+#home .forge-today-training p,#home .forge-today-training .fp-caption {margin:0}
+#home .forge-today-training .primary {margin-top:4px}
+.forge-today-training hr {width:100%;margin:2px 0;border:0;border-top:1px solid var(--fp-line)}
+.forge-cycle-link {display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;padding:0;
+  background:transparent;border:0;color:var(--fp-text);font-size:1.1rem;font-weight:800}
+.forge-today-training .forge-inline {font-size:.875rem;color:var(--fp-secondary)}
+.forge-home-macros {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.81rem;color:var(--fp-secondary)}
+.forge-home-macros b {color:var(--fp-text)}
+.forge-onboarding summary {min-height:48px;display:flex;align-items:center;color:var(--fp-primary)}
+.forge-active-cycle {display:grid;gap:8px;padding:14px;background:var(--fp-surface);border:1px solid var(--fp-line);border-radius:var(--fp-r2)}
+.forge-active-cycle .fl-cycle .fh-entry {min-height:56px!important;padding:0 54px 0 0;background:none!important;border:0;text-align:start}
+.forge-active-cycle .fl-cycle .fh-entry b {font-size:1.18rem;line-height:1.2}
+.forge-active-cycle .fl-cycle .fh-entry svg {display:none}
+.forge-cycle-status {color:var(--fp-success);font-weight:700;font-size:.82rem}
+.forge-active-cycle .forge-inline {color:var(--fp-secondary);font-size:.8rem}
+.forge-active-cycle progress {width:100%;height:6px}
+.forge-hub-weeks {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.forge-hub-week {min-width:0!important;min-height:56px;padding:6px 3px;border:1px solid var(--fp-line);border-radius:var(--fp-r1);
+  background:var(--fp-raised);color:var(--fp-text);display:grid;gap:1px;place-items:center;line-height:1.18;overflow-wrap:normal}
+.forge-hub-week span {font-size:.74rem;opacity:.82}
+.forge-hub-week strong {font-variant-numeric:tabular-nums;font-size:.84rem;text-align:center}
+.forge-hub-week[aria-current=date] {background:var(--fp-primary);color:var(--fp-on-primary);border-color:var(--fp-primary)}
+#cycles .fh-hub>.fl-cycle .fh-entry {min-height:62px;padding-block:8px}
+#cycles .fh-hub h3 {font-size:.95rem;color:var(--fp-secondary);margin:10px 0 0}
+#forge-cycle .forge-load-control {background:var(--fp-surface);border-radius:var(--fp-r2);padding:14px;display:grid;gap:8px}
+.forge-load-control output {font-size:clamp(1.25rem,6vw,1.9rem);line-height:1.12;font-weight:800;font-variant-numeric:tabular-nums;text-align:end}
+.forge-load-control input[type=range] {width:100%;min-height:48px;margin:0;cursor:pointer}
+.forge-load-table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:.83rem}
+.forge-load-table tr {border-bottom:1px solid var(--fp-line)}
+.forge-load-table tbody tr:last-child {border-bottom:0}
+.forge-load-table :is(th,td) {text-align:start;padding:8px 3px;overflow-wrap:anywhere;vertical-align:top}
+.forge-load-table :is(th,td):last-child {text-align:end}
+.forge-load-table th:first-child {width:43%}
+.forge-load-table :is(thead th,small) {font-size:.74rem;color:var(--fp-secondary);font-weight:500}
+.forge-load-table small {display:block}
+.forge-load-table td strong {color:var(--fp-primary)}
+:is(.forge-workout-metrics,.wr-metrics) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.forge-workout-metrics {margin:0 0 12px}
+:is(.forge-workout-metrics,.wr-metrics)>article {background:var(--fp-surface);border-radius:var(--fp-r1);padding:12px;min-width:0;display:grid;align-content:start;gap:4px}
+:is(.forge-workout-metrics,.wr-metrics) article>span {color:var(--fp-secondary);font-size:.79rem}
+:is(.forge-workout-metrics,.wr-metrics) article>strong {font-size:1.55rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+#workout .n8-worktop .n8-heading {margin:0;font-size:1.36rem!important}
+#workout .forge-current-exercise {padding:12px;margin-bottom:12px}
+#workout .fp-current-heading {margin-top:0}
+#workout .fp-current-heading img {width:44px;height:44px}
+#workout #fp-previous-result {margin:0 0 8px}
+.forge-exercise-plan p {margin:4px 0 8px;color:var(--fp-secondary);font-size:.82rem}
+.forge-exercise-plan dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 8px}
+.forge-exercise-plan dl>div {border-radius:8px;background:var(--fp-raised);padding:6px}
+.forge-exercise-plan dt {color:var(--fp-secondary);font-size:.68rem;overflow-wrap:anywhere}
+.forge-exercise-plan dd {margin:0;font-size:.9rem;font-weight:800}
+#workout .forge-done-set .n8-check.done {background:var(--fp-success);color:var(--fp-bg);border-color:var(--fp-success)}
+#workout .forge-rest-card,#workout .forge-next-exercise {padding:12px;margin-bottom:10px}
+#workout .forge-rest-card .n8-timer {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;justify-content:stretch}
+#workout .forge-rest-card .n8-timer-circle {height:auto;width:auto;padding:5px 7px;border:0;box-shadow:none;background:var(--fp-sunken)}
+#workout .forge-rest-card .n8-timer-tools {display:flex;flex-wrap:wrap;gap:4px}
+#workout .forge-rest-card .n8-timer-tools button {border-radius:8px;background:var(--fp-raised);color:var(--fp-text);padding:4px 6px}
+#forgeReview header {text-align:center;display:grid;justify-items:center;gap:6px;padding:4px 0 6px}
+.wr-checkmark {display:grid;place-items:center;color:var(--fp-success);width:38px;height:38px;border:2px solid currentColor;border-radius:100%}
+#forgeReview .wr-metrics .wr-value {grid-template-columns:minmax(0,1fr);padding:12px}
+#forgeReview .wr-metrics .wr-value strong {color:var(--fp-text)}
+#forgeReview [data-review-percent] {font-weight:800;white-space:nowrap;color:var(--fp-secondary)}
+#forgeReview [data-review-percent][data-result=complete] {color:var(--fp-success)}
+#forgeReview [data-review-percent][data-result=partial] {color:var(--fp-warning)}
+#forgeReview .wr-exercise {padding:12px 12px 0}
+#forgeReview .wr-exercise progress {margin:8px 0 0;height:5px}
+#forgeReview progress[data-result=complete]::-webkit-progress-value {background:var(--fp-success)}
+#forgeReview progress[data-result=partial]::-webkit-progress-value {background:var(--fp-warning)}
+#forgeReview .wr-exercise summary {color:var(--fp-secondary);font-size:.81rem}
+#forgeReview .wr-exercise details:not([open]) {padding:0}
+#forgeReview .wr-totals {margin-top:4px}
+@media (max-width:350px) {
+  .forge-exercise-plan dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .forge-load-table :is(th,td) {padding-inline:1px}
+  .forge-sections>.fp-btn {padding-inline:8px}
+}
+.forge-large-text .forge-hub-weeks {grid-template-columns:repeat(auto-fit,minmax(min(100%,5rem),1fr))}
+
+body.fp-active-workout .fp-workout-dock {flex-wrap:wrap}
+.forge-rest-dock {flex:0 0 100%;display:flex;align-items:center;gap:6px;min-width:0}
+.forge-rest-dock[hidden] {display:none}
+.forge-rest-dock>span {flex:1;font-size:.81rem;color:var(--fp-secondary)}
+.forge-rest-dock b {color:var(--fp-text);font-variant-numeric:tabular-nums}
+.forge-rest-dock>.fp-btn {padding:4px 8px}
+.forge-workout-tools summary {color:var(--fp-secondary);min-height:48px;padding-block:12px;cursor:pointer}
+#forgeReview .wr-exercise {padding:0 12px}
+#forgeReview .wr-exercise details[data-review-summary]>summary {list-style:none;padding:10px 0}
+#forgeReview .wr-exercise details[data-review-summary]>summary::-webkit-details-marker {display:none}
+#forgeReview .wr-exercise details[data-review-summary]>summary strong {color:var(--fp-text);font-size:.875rem}
+#forgeReview .wr-exercise details[data-review-summary]>summary .forge-inline::after {content:'›';font-size:1.05rem}
+#forgeReview .wr-exercise details[data-review-summary][open]>summary .forge-inline::after {transform:rotate(90deg)}
+#forgeReview .wr-exercise details[data-review-summary]>summary .forge-inline strong {flex:1}
+#home.page,#cycles.page,#workout.page {padding-top:12px}
+#home .forge-today-training,#home .fp-block[data-block=food] .fp-card {gap:6px;padding:12px}
+#home .fp-block .fp-section {margin-block:8px 0}
+#home .forge-shortcuts {margin-top:0}
+#cycles .fh-hub {gap:10px}
+#nutrition > .fp-actions:has([data-quick-food=open]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#nutrition > .fp-actions [data-quick-food=open] {grid-column:1/-1}
+#nutrition > .fp-actions .fp-btn {overflow-wrap:normal;padding-inline:8px}
+#n9Modal:has(#forgeReview) .n9-modalhead button {background:var(--fp-raised);color:var(--fp-text);border-color:var(--fp-line)}

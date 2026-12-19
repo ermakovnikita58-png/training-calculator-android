@@ -26,6 +26,7 @@ async function run(browser,width){
     await finish.click();
     assert.equal(await el('#wrOverview .wr-value strong').textContent(),'85%');
     assert.match(await el('[data-comparison="0"]').textContent(),/75%/);
+    await el('[data-review-summary="0"] > summary').click();
     const setEditor=el('[data-review-edit="0"]');
     await setEditor.locator('summary').click();
     const reps=()=>setEditor.locator('[data-key=reps]').last();
