@@ -469,8 +469,6 @@
       </fieldset>`;
     const sources = previewSources(d,index);
     const actual = sources.find(({row})=>row.key===d.previewRow) || sources[0];
-    const singleBasis = actual && sources.every(item=>item.load.basis.type===actual.load.basis.type);
-    const name = singleBasis ? `Интенсивность · % от ${fromLabel(actual.load.basis.type)}` : 'Интенсивность · % от базы упражнения';
     const tools = `<details class="cb-advanced gs-week-tools"${d.weekAdvanced?' open':''}><summary>${icon('settings')} Действия недели</summary>
       ${grid(field('Название недели','week-title','text',edits.title??week.name,'data-week-meta maxlength="100"'),
         numeric('Отдых, с','rest',true),numeric('RPE','rpe',false),numeric('RIR','rir',true),
@@ -488,7 +486,6 @@
       (event?note(event+' · рабочий вес определяется по результату попытки.'):'') +
       (past ? note('Период завершён. Нагрузку можно изменить в будущей неделе.') : '') +
       (event||week.kind==='rest'?'':note('Для всех программ. Каждое упражнение берёт свой максимум. Индивидуальные значения сохраняются.')+
-      pair(name,'percent','high',false) +
       (!actual ? note('1ПМ, 5ПМ или другую базу можно задать на этапе «Программы».') : '') +
       `<div class="cb-volume">${numeric('Подходы','sets',true)}${pair('Повторения','reps','upper',true)}</div>` +
       pair('Время удержания, с','seconds','longest',true) +
@@ -507,9 +504,64 @@
     return card(`<h2>Общая нагрузка недели ${i+1}</h2>`+
       select('Тип недели','kind',w.kind||'',{'':'По шаблону',...weekLabels},attrs)+
       note('Для упражнений со стартовыми замерами во всех программах. Пустое поле оставляет шаблон. Личные правки важнее.')+
-      grid(shared('От базы, %','percent'),shared('Подходы','sets'),shared('Повторения','reps'),shared('Удержание, с','seconds'))+
+      grid(shared('Подходы','sets'),shared('Повторения','reps'),shared('Удержание, с','seconds'))+
       field('Комментарий недели','common-notes','text',w.common?.notes,'data-week-input maxlength="500" '+attrs));
   }
+
+  function loadTable(d,index,cycle){
+    if(M.weekKind(cycle,index)==='rest')return '<p>Отдых · занятий нет</p>';
+    const week=cycle.weeks[index];
+    const rows=exerciseChoices(cycle,index,d).optionRows.map(({day,row,load})=>{
+      const basis=load.basis || savedBasis(cycle,week,row);
+      const basisLabel=basis?`${format(basis.adjustedValue??basis.value)} кг · ${labels[basis.type]}`:'—';
+      const weight=load.weight==null?'—':format(load.weight)+' кг';
+      return `<tr><th scope="row">${esc(row.name)}<small>${esc(day.name)}${load.percent!=null?' · '+plannedPercent(load.percent):''}</small></th>
+        <td>${esc(basisLabel)}</td><td><strong>${weight}</strong></td></tr>`;
+    });
+    return `<table class="forge-load-table"><thead><tr><th scope="col">Упражнение</th><th scope="col">База</th><th scope="col">Рабочий вес</th></tr></thead>
+      <tbody>${rows.join('')}</tbody></table>`;
+  }
+  function savedBasis(c,week,row){
+    if(c.version===1)return row.selected?c.bases[M.basisKey(row)]:null;
+    const spec=row.spec;
+    return spec.history.filter(b=>b.side===spec.side && b.block<=week.block && (b.type==='hold')===(spec.motion==='hold'))
+      .sort((a,b)=>a.block-b.block).at(-1);
+  }
+  function weekLoadControl(d,index,c){
+    if(M.weekKind(c,index)==='rest' || eventName(c.weeks[index]))return '';
+    const percent=weekTemplate(c,index);
+    const max=percent.high>percent.percent?percent.high:M.fields.percent[1];
+    const locked=pastWeek(d,index), week=c.weeks[index];
+    const edits=d.weekEdits?.[index]?.params||{};
+    const attrs='data-week-input '+(locked?'disabled':'');
+    const exact=d.legacy?
+      number('От базы, %','common-percent',edits.percent??week.common?.percent,false,attrs+' placeholder="Шаблон"'):
+      grid(number('От базы, %','percent',edits.percent??percent.percent,false,attrs),
+        number('До, %','high',edits.high??(percent.high!==percent.percent?percent.high:''),false,attrs+' placeholder="—"'));
+    return `<div class="forge-load-control"><div class="forge-inline"><b>Нагрузка недели ${index+1}</b>
+      <output data-forge-load-value>${weekPercent(c,index)}</output></div>
+      <input type="range" min="${M.fields.percent[0]}" max="${max}" step="0.5" value="${percent.percent??M.fields.percent[0]}"
+        data-forge-week-load aria-label="Общая нагрузка недели, проценты" ${locked?'disabled':''}>
+      ${exact}
+      <div data-forge-load-table aria-label="Рабочие веса выбранной недели">${loadTable(d,index,c)}</div></div>`;
+  }
+  function refreshLoadControl(d,index){
+    const wrapper=body.querySelector('.forge-load-control');
+    if(!wrapper)return;
+    const c=editorCycle(d), percent=weekTemplate(c,index);
+    const range=wrapper.querySelector('[data-forge-week-load]');
+    range.max=percent.high>percent.percent?percent.high:M.fields.percent[1];
+    range.value=percent.percent??M.fields.percent[0];
+    wrapper.querySelector('output').innerHTML=weekPercent(c,index);
+    wrapper.querySelector('[data-forge-load-table]').innerHTML=loadTable(d,index,c);
+  }
+  body.addEventListener('input',event=>{
+    if(!event.target.matches('[data-forge-week-load]') || view?.type!=='builder')return;
+    const field=body.querySelector('[data-week-input][name='+ (view.d.legacy?'common-percent':'percent')+']');
+    if(!field || field.disabled)return;
+    field.value=event.target.value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  });
 
   function exerciseChoices(c,index,d){
     const optionRows=c.days.flatMap(day=>day.rows.map(row=>({day,row,load:M.plannedLoad(c,index,row)})));
@@ -531,8 +583,7 @@
     const id=row.id;
     const w=c.weeks[i];
     const fields=d.legacy?w.loads[id]||{}:w.rules[row.key]||{};
-    const control=load.basis || (row.selected&&c.bases[M.basisKey(row)]) ||
-      row.spec?.history.filter(b=>b.side===row.spec.side&&b.block<=w.block&&(b.type==='hold')===(row.spec.motion==='hold')).sort((a,b)=>a.block-b.block).at(-1);
+    const control=load.basis || savedBasis(c,w,row);
     const excluded=!!w.excluded?.[row.key||id];
     const timed=key==='seconds';
     const overrides=timed&&!d.legacy?{sets:'holds',percent:'effort'}:{};
@@ -629,8 +680,9 @@
     const c=editorCycle(d);
     const nav=editorNav(d,c,index);
     const entry=M.weekKind(c,index)==='rest'?'':exerciseEditor(d,index);
-    if(d.legacy) return nav+legacyWeekEditor(d,c,index)+entry+(pastWeek(d,index)?'':weekOptions(c,index));
-    return nav+
+    const main=nav+weekLoadControl(d,index,c);
+    if(d.legacy) return main+legacyWeekEditor(d,c,index)+entry+(pastWeek(d,index)?'':weekOptions(c,index));
+    return main+
       weekEditor(d,index)+entry +
       `<details class="cb-advanced"${d.templateAdvanced?' open':''}><summary>Шаблоны и календарь</summary>` +
       panel(btn('Армрестлинг · 7 + 1','arm'),btn('Удержания · 7','holds')) +
@@ -641,6 +693,7 @@
 
   function updateWeekSummary(d) {
     const index = activeWeek(d);
+    refreshLoadControl(d,index);
     if(d.legacy){
       const c=editorCycle(d);
       const load=exerciseChoices(c,index,d).current.load;
@@ -1843,6 +1896,40 @@
     }
   }
 
+  function cycleOverview(cycle,strength){
+    const stats=weekStats(cycle,strength);
+    const current=strength==null?stats.findIndex(stat=>stat.current):Math.min(pl().week,stats.length-1);
+    const group=groupWeeks(cycle).find(g=>g.weeks.includes(current)) || groupWeeks(cycle).at(current<0 && today()>M.endDate(cycle)?-1:0);
+    return {
+      current:current<0?null:current,
+      period:dateText(cycle.start)+' – '+dateText(M.endDate(cycle)),
+      done:stats.reduce((sum,stat)=>sum+stat.done,0),
+      planned:stats.reduce((sum,stat)=>sum+stat.planned,0),
+      weeks:stats.map((stat,i)=>({percent:weekPercent(cycle,i),status:stat.status})),
+      group
+    };
+  }
+  function activeCycle() {
+    const cycle=cycles().find(c=>!c.archived && c.id===state.active?.trainingCycle?.cycleId)
+      || nextAction()?.cycle || cycles().find(c=>!c.archived && c.status==='active');
+    return cycle?{...cycle,overview:cycleOverview(cycle)}:null;
+  }
+  function activeStrength(){
+    if(!pl().active)return null;
+    const strength=pl().cycle;
+    const template=PL_CYCLES[strength];
+    if(!template)return null;
+    const cycle=editorCycle(strengthDraft(strength));
+    const overview=cycleOverview(cycle,strength);
+    overview.period=template.period;
+    return {...cycle,name:template.name,strength,overview};
+  }
+  function openMeasurements(){
+    const cycle=activeCycle() || cycles().find(c=>!c.archived && c.status!=='draft');
+    if(cycle)return fromCycle(cycle,false,2,cycle.overview?.current??cycle.week??0);
+    return openStrength('edit');
+  }
+
   function nextAction() {
     return cycles().filter(cycle => !cycle.archived && cycle.status === 'active')
       .map(cycle => ({ cycle, session: nextSession(cycle) }))
@@ -2300,6 +2387,19 @@
     if (action === 'template') return show({type:'template', index:Number(control.dataset.index)});
     if (action === 'template-save' && view?.type === 'template') return saveTemplate(view.index);
     if (action === 'open' || action === 'new') return openCycle(program, action === 'new');
+    if(action==='edit-strength-week'){
+      const block=Number(control.dataset.block), index=Number(control.dataset.index);
+      if(!PL_CYCLES[block]?.weeks[index])return;
+      showStrength(block,index);
+      return beginStrength(1);
+    }
+    if (action === 'edit-week' && cycleById(id)) {
+      const cycle=cycleById(id), index=Number(control.dataset.index);
+      if(!cycle.weeks[index])return;
+      if(M.addDays(cycle.start,index*7+6)<today())return openSaved(cycle,index);
+      if(state.active?.trainingCycle?.cycleId===id)return openSaved(cycle,index);
+      return fromCycle(cycle,false,1,index);
+    }
     if (action === 'open-id' && cycleById(id)) {
       return openSaved(cycleById(id),undefined,view?.type==='linked'?view:null);
     }
@@ -2413,13 +2513,13 @@
   }
 
   const library=installCycleLibrary({
-    cycles, drafts, writeDrafts, commit, fromCycle, editDraft, hubCard, stage: position,
+    cycles, drafts, writeDrafts, commit, fromCycle, editDraft, hubCard, activeCycle, activeStrength, stage: position,
     dates: c=>c.cfg ? [c.cfg.start,c.cfg.end||c.end].filter(Boolean).map(dateText).join(' – ') :
       dateText(c.start)+' – '+dateText(M.endDate(c)),
     status: c=>c.weeks.length+' '+weekNoun(c.weeks.length)+' · '+cycleStatus(c)
   });
   window.ForgeCycles = { references, detailLoad, calendarBlock, nextAction, armPrograms, armProgram, addArmProgram:saveTemplate, programBlock, journalButton, finish, editSet, close,
-    continueWithProgram,openStrength,back, isOpen: () => dialog.open };
+    continueWithProgram,openStrength,activeCycle,activeStrength,openMeasurements,back, isOpen: () => dialog.open };
   renderAll();
   restored();
 })();

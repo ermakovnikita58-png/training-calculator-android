@@ -17,7 +17,10 @@ async function check(browser,width,large) {
   const el = selector=>page.locator(selector).first();
   const sheet = el('#fp-program-sheet[open]');
   const action = name=>sheet.getByRole('button',{name,exact:true}).click();
-  const nav = pageId=>el('.tabbar [data-page="'+pageId+'"]').click();
+  const nav = async pageId=>{
+    await el('.tabbar [data-page="'+(pageId==='plan'?'workout':pageId)+'"]').click();
+    if(pageId==='plan')await page.locator('#workout .forge-sections').getByRole('button',{name:'Программы',exact:true}).click();
+  };
   const back = async()=>assert.equal(await page.evaluate(()=>f6HandleAndroidBack()),'handled');
   const more = ()=>el('#plan .fp-owned .dots').click();
   const programs = ()=>page.evaluate(()=>state.programs);

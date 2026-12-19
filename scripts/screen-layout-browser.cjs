@@ -126,13 +126,13 @@ async function check(browser, [width,height,size]) {
     assert.deepEqual(await order('plan'),['mine','tools','ready']);
     await page('home');await pref('Главная');
     await click('[aria-label="Скрыть · Питание сегодня"]');await click('[aria-label="Выше · Быстрые действия"]');await save();
-    assert.deepEqual(await order('home'),['rhythm','quick','last','weight']);
+    assert.deepEqual(await order('home'),['quick','rhythm','last','weight']);
     await fold('home-last');
     await reboot();await page('home');
-    assert.deepEqual(await order('home'),['rhythm','quick','last','weight']);
+    assert.deepEqual(await order('home'),['quick','rhythm','last','weight']);
     assert.equal(await one('#fp-home-last').isVisible(),false);
     await pref('Главная');await click('.fp-layout-reset');await save();
-    assert.deepEqual(await order('home'),['rhythm','food','last','quick','weight']);
+    assert.deepEqual(await order('home'),['food','quick','rhythm','last','weight']);
     assert.equal(await one('#fp-home-last').isVisible(),true);
     await page('plan');
     assert.deepEqual(await order('plan'),['mine','tools','ready']);

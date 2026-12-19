@@ -277,6 +277,7 @@ async function checkBuilder(browser) {
       assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1),label+' overflow @'+width);
     };
     try {
+      await page.clock.setFixedTime(new Date(2026,11,17,12));
       await page.goto(pathToFileURL(path.resolve(__dirname,'../app/src/main/assets/index.html')).href);
       await page.evaluate(()=>{
         closeModal();state.trainingCycles=[];state.active=null;
@@ -353,7 +354,8 @@ async function checkBuilder(browser) {
       await box.locator('[data-fc=back]').first().click();
       await page.evaluate(()=>showPage('plan'));
       if(await page.locator("#plan.active").count())await page.locator("#plan .fp-tools button").first().click();
-      await page.locator('#cycles [data-fc=open-id]').first().click();
+      const editedId=await page.evaluate(()=>state.workouts[0].trainingCycle.cycleId);
+      await page.locator('#cycles [data-fc=open-id][data-cycle="'+editedId+'"]').click();
       await box.getByText('Управление циклом',{exact:true}).click();await act('stats');await shot('stats');
       await box.locator('[data-fc=back]').first().click();
       await box.locator('.cb-chart-panel summary').click();await act('jump');await act('plan');
@@ -363,8 +365,11 @@ async function checkBuilder(browser) {
         ForgeCycleModel.validateArchive(data);
         data.trainingCycles[0].weeks[0].plan.percent=-1;
         try {ForgeCycleModel.validateArchive(data);return false;}catch{}
-        return state.foods[0].cal===75 && state.trainingCycles[0].locks['0:d0'].rows[0].weight===20 &&
-          state.workouts[0].sets[0].weight===20 && state.workouts[0].recovery==='good';
+        const completed=state.workouts[0], snapshot=completed.trainingCycle;
+        const cycle=state.trainingCycles.find(item=>item.id===snapshot.cycleId);
+        const key=ForgeCycleModel.sessionKey(snapshot.week,snapshot.dayId);
+        return state.foods[0].cal===75 && cycle.locks[key]?.rows[0].weight===20 &&
+          completed.sets[0].weight===20 && completed.recovery==='good';
       }));
       await box.locator('[data-fc=close]').first().click();
       const backup=await page.evaluate(()=>JSON.parse(localStorage.getItem('forge_v2')));

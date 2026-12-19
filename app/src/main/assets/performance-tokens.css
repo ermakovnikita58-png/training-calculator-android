@@ -1,9 +1,9 @@
 :root {
   color-scheme: only dark;
-  --fp-bg:#0d1510;--fp-surface:#18291e;--fp-raised:#22372b;--fp-sunken:#101c14;
-  --fp-primary:#c7f36b;--fp-on-primary:#12200c;--fp-text:#edf5eb;--fp-secondary:#acbdb0;
-  --fp-line:#34483a;--fp-control-line:#536b59;--fp-backdrop:#060c08cc;--fp-error:#f37c79;--fp-warning:#f0af68;--fp-info:#b1d3c3;
-  --fp-bar:#557b4c;--fp-bar-strong:#8eb960;--fp-bar-off:#4f6b62;--fp-bar-taper:#74998a;
+  --fp-bg:#101216;--fp-surface:#191d23;--fp-raised:#232831;--fp-sunken:#14171c;
+  --fp-primary:#ff8050;--fp-on-primary:#1a110e;--fp-text:#f2f3f5;--fp-secondary:#adb3be;
+  --fp-line:#303641;--fp-control-line:#59616e;--fp-backdrop:#050608db;--fp-error:#ff8c90;--fp-warning:#f2c466;--fp-success:#42d7a1;--fp-info:#a7c7f7;
+  --fp-bar:#a6583b;--fp-bar-strong:#e77649;--fp-bar-off:#687481;--fp-bar-taper:#939eaf;
   --fp-s1:4px;--fp-s2:8px;--fp-s3:12px;--fp-s4:16px;--fp-s6:24px;--fp-s8:32px;
   --fp-r1:12px;--fp-r2:16px;--fp-r3:24px;
   --fp-font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -12,20 +12,4 @@
   --bg:var(--fp-bg);--panel:var(--fp-surface);--panel2:var(--fp-raised);--line:var(--fp-line);
   --text:var(--fp-text);--muted:var(--fp-secondary);--lime:var(--fp-primary);--lime2:var(--fp-primary);
   --orange:var(--fp-warning);--red:var(--fp-error);--blue:var(--fp-info);--radius:var(--fp-r3);
-}
-
-/* Graphite keeps FORGE's shared roles across the training flow and its overlays. */
-:root:has(:is(#plan,#cycles,#workout,#progress,#programs,#history).active, #forge-cycle[open], #n8-program.show, #modalback.show #forgeProgramWizard, #n8-day.show, #fp-program-sheet[open]) {
-  --fp-bg:#0d1215;
-  --fp-sunken:#11191c;
-  --fp-surface:#192326;
-  --fp-raised:#243136;
-  --fp-line:#2e3c40;
-  --fp-control-line:#45585c;
-  --fp-secondary:#afbec0;
-  --fp-text:#f2f6f3;
-  --fp-backdrop:#060c0ed9;
-  --fp-primary:#c9f96a;
-  --fp-on-primary:#101a0e;
-  --fp-icon-size:24px;
 }

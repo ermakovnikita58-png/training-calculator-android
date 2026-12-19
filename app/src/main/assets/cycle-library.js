@@ -1,5 +1,5 @@
 // The journal owns saved cycles. Drafts remain in Studio's existing local slots.
-window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fromCycle, editDraft, hubCard, dates, status, stage}) {
+window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fromCycle, editDraft, hubCard, activeCycle, activeStrength, dates, status, stage}) {
 
   const actions = ForgeActions, model = ForgeCycleModel;
   const nameOf = c => c.cfg?.name || c.name || 'Мой цикл';
@@ -23,10 +23,33 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
       '<button class="fl-more" data-forge-more aria-label="Действия · '+esc(title(c))+'" aria-haspopup="dialog">'+more+'</button></div>';
   }
 
+  function spotlight(c){
+    const overview=c.overview, {current,group,weeks}=overview;
+    const visibleWeeks=weeks.length<=12?weeks.map((_,i)=>i):group?.weeks;
+    const weekTiles=visibleWeeks?.map(i=>{
+      const w=weeks[i];
+      const route=c.strength==null?`data-fc="edit-week" data-cycle="${esc(c.id)}"`:`data-fc="edit-strength-week" data-block="${c.strength}"`;
+      return `<button type="button" class="forge-hub-week" ${route} data-index="${i}"
+        ${i===current?'aria-current="date"':''} aria-label="Неделя ${i+1} · ${esc(w.status)}"><span>Н${i+1}</span><strong>${w.percent}</strong></button>`;
+    }).join('') || '';
+    return `<article class="forge-active-cycle">
+      <span class="forge-cycle-status">Активный цикл</span>
+      ${c.strength==null?entry(c):hubCard(c.name,overview.period,'Силовая подготовка','data-fc="strength" data-index="'+c.strength+'"')}
+      <div class="forge-inline"><span>${overview.done} из ${overview.planned} занятий</span>
+        ${current==null?'':'<span>Неделя '+(current+1)+' из '+weeks.length+'</span>'}</div>
+      <progress value="${overview.done}" max="${Math.max(1,overview.planned)}" aria-label="Занятия цикла"></progress>
+      ${weeks.length!==visibleWeeks?.length && group ? '<p class="fp-caption">'+esc(group.name)+'</p>' : ''}
+      <div class="forge-hub-weeks">${weekTiles}</div>
+    </article>`;
+  }
   function hub(active, empty) {
     const all = [...cycles(), ...drafts()];
     const archive = all.filter(archived);
-    const cards = active + all.filter(c=>!archived(c)).map(entry).join('');
+    const featured=activeCycle() || activeStrength();
+    if(featured?.strength!=null)active='';
+    const others=all.filter(c=>!archived(c) && (c.cfg||c.id!==featured?.id));
+    const cards=(featured?spotlight(featured):'')+
+      (featured&&(others.length||active)?'<h3>Другие циклы</h3>':'')+active+others.map(entry).join('');
     return (undo ? '<button class="fp-btn fl-undo" data-fl="undo">Отменить удаление · '+esc(title(undo.item))+'</button>' : '') +
       (cards || empty) +
       (archive.length ? '<details class="fl-archive"><summary>Архив · '+archive.length+'</summary>'+archive.map(entry).join('')+'</details>' : '') +

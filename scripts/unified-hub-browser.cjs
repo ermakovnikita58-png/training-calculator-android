@@ -72,7 +72,7 @@ async function check(browser,width,large){
     await action('saveOrder');
     assert.deepEqual(await names(),['Бок','Луч','Кисть']);
     await context.setOffline(true);await page.reload();
-    await el('.tabbar [data-page=plan]').click();
+    await el('.tabbar [data-page=workout]').click();await el('#workout .forge-sections').getByRole('button',{name:'Программы',exact:true}).click();
     assert.deepEqual(await names(),['Бок','Луч','Кисть']);
     assert.deepEqual(await page.evaluate(()=>[state.plans,state.currentProgram,state.workouts,state.programs,state.foods]),old);
     await menu('Бок');await action('editSelected');assert.equal(await el('#n8ProgName').inputValue(),'Бок');await back();

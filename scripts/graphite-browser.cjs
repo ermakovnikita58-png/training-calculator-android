@@ -60,7 +60,7 @@ async function run(browser,width,route) {
     }));
     if(width===320)await p.reload();
     const before=await snapshot();
-    await click('.tabbar [data-page=plan]');await click('#plan .fp-tools button');
+    await click('.tabbar [data-page=workout]');await p.locator('#workout .forge-sections').getByRole('button',{name:'Программы',exact:true}).click();await click('#plan .fp-tools button');
     const tabs=await p.locator('.tabbar .tab').evaluateAll(nodes=>nodes.map(el=>
       el.clientWidth>=48 && el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
     assert.deepEqual(tabs,[true,true,true,true,true]);

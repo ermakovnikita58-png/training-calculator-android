@@ -54,6 +54,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: '11.9.0'
+            version_code: '37'
+            commit: 082d619f99854f60ae2de48fde3672ab3d70c769
+            api: 36
+            ci_artifact: '17250722783'
+            ci_run: '50351653115'
+            ci_apk_entry: 'candidate.apk'
+            digest: '72e7c13418875ff0e76e990342cfd4fe32e147386872d09b7fd69b743591aaef'
           - version: '11.8.1'
             version_code: '36'
             commit: 7c240afa9a005041bb7933ffbe9520d21fa15176
@@ -168,6 +176,7 @@ jobs:
           BASE_ASSET: ${{ matrix.release_asset }}
           BASE_ARTIFACT: ${{ matrix.ci_artifact }}
           BASE_RUN: ${{ matrix.ci_run }}
+          BASE_APK_ENTRY: ${{ matrix.ci_apk_entry }}
           BASE_DIGEST: ${{ matrix.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -199,7 +208,7 @@ jobs:
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN" --jq '.head_sha')" == "$BASE_SHA" ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BASE_ARTIFACT/zip" > "$archive"
             printf '%s  %s\n' "$BASE_DIGEST" "$archive" | sha256sum -c -
-            unzip -p "$archive" app-debug.apk > "$original"
+            unzip -p "$archive" "${BASE_APK_ENTRY:-app-debug.apk}" > "$original"
             printf 'Historical CI artifact %s, copied with a runner test signature\n' "$BASE_ARTIFACT" > test-results/baseline-origin.txt
           fi
           if [[ ! -f test-results/baseline-origin.txt ]]; then
