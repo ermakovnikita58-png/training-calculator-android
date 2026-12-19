@@ -11,15 +11,14 @@ function pixels(png){
 }
 async function checkScreen(page,png,width){
  const pageId=await page.locator('.page.active').getAttribute('id');
- const graphite=['workout','plan','cycles','progress','programs','history'].includes(pageId);
- const accent=graphite?[201,249,106]:[199,243,107];
+ const accent=[255,128,80];
  const p=pixels(png);assert.equal(p.width,width);
- assert.deepEqual(p.at(1,1),graphite?[13,18,21]:[13,21,16],pageId+' brand background token');
+ assert.deepEqual(p.at(1,1),[16,18,22],pageId+' brand background token');
  const boxes=await page.evaluate(()=>({header:document.querySelector('.top').getBoundingClientRect().toJSON(),title:document.querySelector('.page.active h1')?.getBoundingClientRect().toJSON(),navigation:document.querySelector('.tabbar').getBoundingClientRect().toJSON(),buttons:[...document.querySelectorAll('.tab')].map(e=>e.getBoundingClientRect().toJSON())}));
  assert.ok(boxes.header.height>=48);assert.ok(boxes.title&&boxes.title.top>=boxes.header.bottom-1&&boxes.title.top<boxes.header.bottom+100,'heading follows header without a viewport spacer');
  assert.ok(boxes.navigation.bottom<=p.height+1,'bottom panel is inside viewport');
  for(const b of boxes.buttons)assert.ok(b.height>=48&&b.width>=48,'48px navigation targets');
  let primary=0;for(let y=Math.max(0,Math.floor(boxes.navigation.top));y<p.height;y++)for(let x=0;x<p.width;x++){const c=p.at(x,y);if(c[0]===accent[0]&&c[1]===accent[1]&&c[2]===accent[2])primary++;}
- assert.ok(primary>10,'selected tab has visible lime accent in screenshot');
+ assert.ok(primary>10,'selected tab has visible orange accent in screenshot');
 }
 module.exports={checkScreen,pixels};
