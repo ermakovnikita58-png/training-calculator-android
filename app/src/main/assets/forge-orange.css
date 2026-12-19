@@ -120,3 +120,6 @@ body.fp-active-workout .fp-workout-dock {flex-wrap:wrap}
 #nutrition > .fp-actions [data-quick-food=open] {grid-column:1/-1}
 #nutrition > .fp-actions .fp-btn {overflow-wrap:normal;padding-inline:8px}
 #n9Modal:has(#forgeReview) .n9-modalhead button {background:var(--fp-raised);color:var(--fp-text);border-color:var(--fp-line)}
+@media (max-width:350px) {
+  .tabbar .tab span:last-child {letter-spacing:-.025em;font-size:.57rem}
+}
