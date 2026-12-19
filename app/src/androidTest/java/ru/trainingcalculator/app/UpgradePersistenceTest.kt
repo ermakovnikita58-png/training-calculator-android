@@ -274,7 +274,8 @@ class UpgradePersistenceTest {
             waitForApp(scenario)
             waitFor(scenario, "state.active?.exercises.some(exercise=>exercise.unit==='seconds' && exercise.sets[0].done && exercise.sets[0].seconds===23) && state.active.cycleRestUntil>Date.now()")
             js(scenario, "showPage('workout');setTimeout(()=>n8FinishWorkout(),100);true")
-            waitFor(scenario, "document.querySelector('#forgeReview')?.innerText.includes('Удержания, с') === true")
+            click(scenario, "#forgeReview .wr-method > details:first-child > summary")
+            waitFor(scenario, "document.querySelector('#wrTotals')?.innerText.includes('Удержания, с') === true")
             click(scenario, "#forgeReviewSave")
             waitFor(scenario, """
                 state.active === null && document.querySelector('#forge-cycle').open &&

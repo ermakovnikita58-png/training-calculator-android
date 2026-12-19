@@ -600,7 +600,7 @@ class CycleAppearanceTest {
             waitFor(scenario,"!document.querySelector('#toast.show')")
             screen(scenario,"active",390)
             js(scenario,"setTimeout(()=>n8FinishWorkout(),100);true")
-            waitFor(scenario,"document.querySelector('#forgeReview')?.innerText.includes('Выполнение плана') === true")
+            waitFor(scenario,"document.querySelector('#wrOverview .wr-metrics .wr-value strong')?.innerText.endsWith('%') === true")
             screen(scenario,"workout-review",390)
             click(scenario,"#forgeReviewSave")
             waitFor(scenario,"!state.active && state.workouts[0]?.sets.some(s=>s.weight===42.5 && s.done!==false)")
