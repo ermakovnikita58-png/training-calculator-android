@@ -277,6 +277,13 @@ class MainActivity : ComponentActivity() {
                 return try { picker.launch(intent); true } catch (_: Exception) { chooserCallback = null; callback?.onReceiveValue(null); false }
             }
         }
+        // An older installation can have no saved diary at all.
+        val installation = packageManager.getPackageInfo(packageName, 0)
+        if (installation.lastUpdateTime > installation.firstInstallTime &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView,
+                "window.forgeUpdatedInstall=true;", setOf(assetHost))
+        }
         webView.loadUrl(assetHost + "/assets/index.html")
         if (savedInstanceState == null) AnalyticsService.event(this, "app_opened")
     }

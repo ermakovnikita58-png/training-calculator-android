@@ -114,6 +114,36 @@ if [[ "$BASE_VERSION_CODE" == 31 ]]; then
   [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
   adb shell pm clear "$app"
 fi
+if [[ "$BASE_VERSION_CODE" == 38 ]]; then
+  # The populated and empty upgrade tests share only the ephemeral Actions AVD.
+  [[ "${GITHUB_ACTIONS:-}" == true && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  audit() {
+    instrument "audit-$1" -e forgeUpgrade "audit-$1" -e class "$app.UpgradePersistenceTest#decemberAudit"
+    adb shell am force-stop "$app"
+  }
+  adb shell cmd connectivity airplane-mode enable
+  adb shell svc wifi disable
+  audit seed
+  timeout 120 adb install --no-incremental -r "$candidate"
+  grep -q '^Active default network: none' <(adb shell dumpsys connectivity)
+  audit verify
+  audit finish
+  audit history
+  # Restore a matching instrumentation package for each independent installation.
+  adb uninstall "$app.test"
+  adb uninstall "$app"
+  timeout 120 adb install --no-incremental "$baseline"
+  timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+  audit empty
+  timeout 120 adb install --no-incremental -r "$candidate"
+  audit empty-upgrade
+  adb uninstall "$app.test"
+  adb uninstall "$app"
+  timeout 120 adb install --no-incremental "$candidate"
+  timeout 120 adb install --no-incremental "$RUNNER_TEMP/forge-instrumentation.apk"
+  audit clean
+  exit 0
+fi
 instrument upgrade-seed -e forgeUpgrade seed -e forgeBaseCode "$BASE_VERSION_CODE" -e class "$app.UpgradePersistenceTest#seedPreviousVersion"
 if [[ "$BASE_VERSION_CODE" == 34 ]]; then
   adb shell cmd uimode night no

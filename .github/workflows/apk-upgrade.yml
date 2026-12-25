@@ -54,6 +54,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: '11.9.1'
+            version_code: '38'
+            commit: aa5d8b4ff00f292bbaa5f913ae1d3bb6360b7119
+            api: 36
+            release_asset: '904802061'
+            digest: 'f3582959f00f38a47a66964156d1c99893891ab4d64c05fd29da892cbfc54728'
           - version: '11.9.0'
             version_code: '37'
             commit: 082d619f99854f60ae2de48fde3672ab3d70c769

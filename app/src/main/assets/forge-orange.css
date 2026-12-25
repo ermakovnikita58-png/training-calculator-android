@@ -116,9 +116,6 @@ body.fp-active-workout .fp-workout-dock {flex-wrap:wrap}
 #home .fp-block .fp-section {margin-block:8px 0}
 #home .forge-shortcuts {margin-top:0}
 #cycles .fh-hub {gap:10px}
-#nutrition > .fp-actions:has([data-quick-food=open]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-#nutrition > .fp-actions [data-quick-food=open] {grid-column:1/-1}
-#nutrition > .fp-actions .fp-btn {overflow-wrap:normal;padding-inline:8px}
 #n9Modal:has(#forgeReview) .n9-modalhead button {background:var(--fp-raised);color:var(--fp-text);border-color:var(--fp-line)}
 @media (max-width:350px) {
   .tabbar .tab span:last-child {letter-spacing:-.025em;font-size:.57rem}

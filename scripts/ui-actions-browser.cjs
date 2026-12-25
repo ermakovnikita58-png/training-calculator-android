@@ -63,7 +63,7 @@ async function check(browser,width,large) {
     await closed();
     await more();await action('Переименовать');
     await sheet.locator('input').fill('Новая сила');
-    await back();assert.ok(confirmations.pop()?.includes('без сохранения'));
+    await back();await action('Продолжить редактирование');
     assert.equal(await sheet.locator('input').inputValue(),'Новая сила');
     await shot('rename');
     await action('Сохранить');await closed();

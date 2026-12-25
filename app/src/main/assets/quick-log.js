@@ -51,12 +51,14 @@
     const setIndex = exercise.sets.findIndex(set => !set.done);
     const prior = setIndex >= 0 && model.comparableSet(state.workouts, workout, exercise, setIndex);
     const unit = model.unitOf(exercise);
-    // Cycle targets already have a separate Plan and Fact readout.
-    const plan = !workout.trainingCycle && exercise.planned;
+    const plan = workout.trainingCycle?.rows?.find(row=>row.rowId===exercise.cycleRowId) || exercise.planned;
+    const past = model.pastSets(state.workouts,workout,exercise)?.sets;
     const pending = exercise.sets[setIndex];
-    const showPlan = plan && pending && (plan.weight !== pending.weight || plan[unit] !== pending[unit]);
+    const previous = past?.[Math.min(setIndex,past.length-1)];
+    const cell=(title,v,attr='')=>'<div><small>'+title+'</small><b '+attr+'>'+
+      (v && v.weight!=null && v[unit]!=null ? esc(description(v,unit)) : '—')+'</b></div>';
     const parts = [
-      showPlan ? '<p class="fp-caption">План · ' + esc(description(plan, unit)) + '</p>' : '',
+      pending?'<div class="set-comparison">'+cell('План',plan)+cell('В прошлый раз',previous)+cell('Сейчас',pending,'data-set-current')+'</div>':'',
       prior ? '<button type="button" class="fp-btn" data-quick-log="record">' +
         '<span>Повторить подход</span><small>' + esc(description(prior.values, unit)) +
         '</small></button>' : '',

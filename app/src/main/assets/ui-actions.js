@@ -11,6 +11,20 @@
   const notify = () => window.ForgeNavigation?.notify();
   function dismiss() {
     if (!sheet.open) return false;
+    if(options.asking){options.asking();return true;}
+    if(options.dirty?.() && options.save){
+      const question=element('section','dirty-actions');
+      const nodes=Array.from(sheet.childNodes);
+      function resume(){sheet.replaceChildren(...nodes);delete options.asking;}
+      options.asking=resume;
+      question.append(heading('Сохранить изменения?'),
+        button('Сохранить','primary',()=>{resume();options.save();}),
+        button('Отменить изменения','remove',()=>{resume();options.dirty=null;dismiss();}),
+        button('Продолжить редактирование','quiet',resume));
+      sheet.replaceChildren(question);
+      question.querySelector('button').focus();
+      return true;
+    }
     if (options.dirty?.() && !confirm('Закрыть без сохранения изменений?')) return true;
     const closed = options.onClose;
     options = {};
@@ -93,7 +107,7 @@
         error.textContent = 'Не удалось сохранить. Проверь свободное место и повтори.';
       }
     };
-    display(root, {dirty: () => field.value !== value});
+    display(root, {dirty: () => field.value !== value,save:()=>form.requestSubmit()});
     field.focus();
     if (!multiline) field.select();
   }

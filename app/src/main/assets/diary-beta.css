@@ -1,0 +1,56 @@
+/* The type scale follows WebView text zoom. Targets keep a physical minimum. */
+:root {--diary-title:1.375rem;--diary-label:.875rem;--diary-action:.9375rem}
+#nutrition .n8-heading {font-size:var(--diary-title);margin:0 0 6px;letter-spacing:-.02em}
+#nutrition .fp-datebar {margin:0 0 12px;gap:4px;container-type:inline-size}
+#nutrition .fp-datebar button {padding:4px;min-height:48px;justify-content:center;gap:5px;font-size:var(--diary-label)}
+#nutrition .fp-datebar button:disabled {opacity:.42}
+#nutrition .forge-date-trigger svg {flex-basis:18px;width:18px}
+#nutrition .forge-date-trigger {background:none;border-color:transparent;font-weight:600}
+.food-short {display:none}
+@container (max-width: 20rem) {
+  #nutrition .forge-date-trigger span:first-child {display:none}
+  #nutrition .food-short {display:inline}
+}
+#nutrition .food-summary {padding:14px 16px}
+#nutrition .fp-calories {font-size:1.75rem;line-height:1.18;letter-spacing:-.025em;margin:0}
+#nutrition .fp-calories small {font-size:var(--diary-label);font-weight:500;letter-spacing:normal;color:var(--fp-secondary)}
+#nutrition .fp-macros {gap:9px;margin-top:12px}
+#nutrition .fp-macro-label {margin-bottom:4px;gap:2px 6px}
+#nutrition :is(.fp-macro-label,.fp-caption,.fp-label) {font-size:var(--diary-label);line-height:1.35}
+#nutrition #fp-calorie-remaining {margin:4px 0}
+#nutrition :is(.macro,.progressbar) {height:5px}
+body :is(#nutrition,#forgeQuickFood,.n10-recipe-card,#mealTemplates) :is(.fp-actions,.n10-cloud-actions) {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr));gap:8px;
+}
+#nutrition .food-pair {margin:12px 0}
+#nutrition [hidden] {display:none!important}
+#nutrition .fp-btn {font-size:var(--diary-action);line-height:1.24;min-height:48px;padding-inline:10px}
+#nutrition .fp-section h2 {font-size:1rem}
+#nutrition .food-heading {margin:18px 0 8px}
+#nutrition #foodList {margin-top:10px}
+#nutrition .fp-meal {margin-top:10px;padding-top:10px}
+#nutrition .fp-meal:first-child {margin:0;padding:0}
+#nutrition .fp-meal .fp-section {margin:0}
+#nutrition .fp-meal .fp-list-row {flex-wrap:wrap}
+#nutrition .fp-meal .fp-list-row > div {flex:1 1 9rem}
+body :is(.fp-actions,.n10-cloud-actions,.n10-recipe-card,#mealTemplates) button {white-space:normal;overflow-wrap:anywhere;min-width:48px;height:auto}
+#n9Modal :is(.n10-cloud-actions,.n10-recipe-card) {min-width:0;flex-wrap:wrap}
+#n9Modal :is(input,textarea,select) {max-width:100%;min-width:0}
+
+.food-card-heading {display:flex;align-items:center;gap:8px;justify-content:space-between}
+#mealTemplates .foodrow {display:flex;flex-wrap:wrap;gap:6px}
+#mealTemplates .meal-preview,.food-card-heading .name {flex:1 1 7rem;text-align:left;background:none;color:inherit;padding:0;border:0}
+.set-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:8px;grid-column:1/-1;width:100%;flex-basis:100%}
+.set-comparison small,.set-comparison b {display:block;overflow-wrap:anywhere}
+.set-comparison small {font-size:.8125rem;color:var(--fp-secondary)}
+.set-comparison b {font-size:.875rem}
+.set-comparison [data-set-current] {color:var(--fp-primary)}
+.forge-onboarding,.dirty-actions {display:grid;gap:8px}
+.fl-versions p {overflow-wrap:anywhere}
+
+/* Large text gets two rows of targets rather than five narrow columns. */
+@media(max-width: 430px){
+  body.diary-wide-tabs .tabbar .tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:auto;gap:2px}
+  body.diary-wide-tabs .tabbar .tab {grid-column:span 2;min-height:48px!important;display:flex;flex-direction:column;justify-content:center;padding:3px 0;gap:2px}
+  body.diary-wide-tabs .tabbar .tab:nth-child(-n+2) {grid-column:span 3}
+}

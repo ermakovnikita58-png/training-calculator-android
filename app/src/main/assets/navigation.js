@@ -69,6 +69,14 @@
   function closeTop() {
     const el=top();if(!el)return false;
     if(el.id==='modalback'&&window.ForgeProgramWizard?.back())return true;
+    if(dirty.has(el.id) && el.querySelector('#n10RecipeName')){
+      ForgeActions.menu({title:'Сохранить рецепт?',actions:[
+        {label:'Сохранить',run:n10SaveRecipe},
+        {label:'Отменить изменения',danger:true,run:()=>{dirty.delete(el.id);n10OpenRecipes()}},
+        {label:'Продолжить редактирование',run:()=>{}}
+      ]});
+      return true;
+    }
     if(dirty.has(el.id)&&!confirm('Закрыть без сохранения изменений?'))return true;
     editorApproved=true;
     try {

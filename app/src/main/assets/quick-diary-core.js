@@ -20,6 +20,7 @@
   const exerciseMatches = (exercise, set) => unitOf(exercise) === unitOf(set) &&
     (exercise.motion || (unitOf(exercise)==='seconds'?'hold':'dynamic')) === (set.motion || (unitOf(set)==='seconds'?'hold':'dynamic')) &&
     (exercise.side || 'both') === (set.side || 'both') &&
+    (!exercise.equipment || !set.equipment || normalized(exercise.equipment)===normalized(set.equipment)) &&
     (exercise.exerciseId && set.exerciseId
       ? exercise.exerciseId === set.exerciseId
       : normalized(exercise.name) === normalized(set.exercise ?? set.name));
@@ -141,5 +142,5 @@
     };
   }
 
-  return { meals, unitOf, setValues, exerciseMatches, comparableSet, prefillWorkout, foodPortion, copyFood, previousMeal, foodHistory };
+  return { meals, unitOf, setValues, exerciseMatches, pastSets, comparableSet, prefillWorkout, foodPortion, copyFood, previousMeal, foodHistory };
 });
