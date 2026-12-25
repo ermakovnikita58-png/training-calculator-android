@@ -58,7 +58,23 @@
   function refresh(input) {
     const button = controlButtons.get(input);
     if (!button) return;
-    button.querySelector('span').textContent = dateLabel(input.value);
+    const caption = button.querySelector('span');
+    if (input.id === 'fp-nutrition-date' && dates.dateOK(input.value)) {
+      const dt = new Date(input.value+'T12:00:00');
+      const day = dt.toLocaleDateString('ru-RU',{weekday:'short'});
+      const prefix = input.value===today() ? 'Сегодня' : day[0].toUpperCase()+day.slice(1);
+      const full = prefix+', '+dt.toLocaleDateString('ru-RU',{day:'numeric', month:'long'});
+      caption.textContent=full;
+      const short=document.createElement('span');
+      short.className='food-short';
+      short.textContent=dt.toLocaleDateString('ru-RU',{day:'numeric', month:'short'});
+      button.querySelector('.food-short')?.remove();
+      button.insertBefore(short,caption.nextSibling);
+      button.setAttribute('aria-label',full+' · '+dateLabel(input.value));
+      button.disabled=input.disabled||input.readOnly;
+      return;
+    }
+    caption.textContent = dateLabel(input.value);
     button.setAttribute('aria-label', `${fieldLabel(input)} · ${dateLabel(input.value)}`);
     button.disabled = input.disabled || input.readOnly;
   }

@@ -295,4 +295,85 @@ class UpgradePersistenceTest {
             waitFor(scenario, "document.querySelector('#fc-body').innerText.includes('23 с')")
         }
     }
+
+    @Test fun decemberAudit() {
+        val stage = args.getString("forgeUpgrade").orEmpty()
+        assumeTrue(stage.startsWith("audit-"))
+        val previous = stage in listOf("audit-seed", "audit-empty")
+        assertEquals(if (previous) 38 else BuildConfig.VERSION_CODE, versionCode())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitForApp(scenario)
+            when (stage) {
+                "audit-empty", "audit-empty-upgrade", "audit-clean" -> {
+                    waitFor(scenario, "!state.workouts.length && !state.programs.length && !state.trainingCycles.length && !state.active")
+                    if (!previous) {
+                        val clean = stage == "audit-clean"
+                        assertEquals(clean.toString(), js(scenario, "!!document.querySelector('#home [data-program-wizard=beginner]')"))
+                        if (clean) waitFor(scenario, "state.plans.every(day=>!day.exercises.length)")
+                    }
+                }
+                "audit-seed" -> {
+                    val source = InstrumentationRegistry.getInstrumentation().context.assets
+                        .open("audit-seed.js").bufferedReader().use { it.readText() }
+                    assertEquals("true", js(scenario, source))
+                    waitFor(scenario, "ForgeScreenLayout.saved")
+                    Thread.sleep(1500)
+                }
+                "audit-verify" -> {
+                    assertEquals("[]", js(scenario, "Object.entries(JSON.parse(localStorage['qa-before'])).filter(([k,v])=>localStorage[k]!==v).map(([k])=>k)"))
+                    waitFor(scenario, "ForgeScreenLayout.visible('home').map(item=>item.id).join(',')==='weight,food,quick,rhythm'")
+                    waitFor(scenario, """
+                        (()=>{
+                          const c=state.trainingCycles.find(item=>item.id==='qa-cycle');
+                          const weight=week=>ForgeCycleModel.plannedLoad(c,week,c.days[0].rows[0]).weight;
+                          return c.status==='active' && c.name==='Луч + Бок' && weight(0)===30 &&
+                              weight(2)===27.5 && weight(4)===null;
+                        })()
+                    """.trimIndent())
+                    js(scenario, "showPage('cycles')")
+                    click(scenario, "#cycles [data-cycle=qa-cycle]")
+                    click(scenario, "#fc-body [data-fc=pick-week][data-index='3']")
+                    waitFor(scenario, "document.querySelector('#fc-body [data-fc=pick-week][aria-pressed=true]')?.innerText.includes('65%') === true")
+                    device.executeShellCommand("input keyevent KEYCODE_BACK")
+                    waitFor(scenario, "!ForgeCycles.isOpen() && ForgeNavigation.inspect().current==='cycles'")
+                    click(scenario, "#cycles [data-draft=qa-cycle]")
+                    waitFor(scenario, "document.querySelector('#fc-body [name=common-percent]')?.value==='72' && JSON.parse(localStorage.forge_cycle_builder_v2).weekIndex===3")
+                    js(scenario, "ForgeCycles.close();showPage('workout')")
+                    click(scenario, "#workout [aria-label='Записать подход 1']")
+                    waitFor(scenario, "state.active.exercises[0].sets[0].done")
+                    Thread.sleep(1500)
+                }
+                "audit-finish" -> {
+                    waitFor(scenario, "state.active?.id==='qa-current' && state.active.exercises[0].sets[0].done && state.active.exercises[0].sets[0].seconds===23")
+                    js(scenario, "showPage('workout');n8FinishWorkout();true")
+                    click(scenario, "#forgeReviewSave")
+                    waitFor(scenario, "state.active===null && state.workouts[0].sets[0].seconds===23")
+                    Thread.sleep(1500)
+                }
+                "audit-history" -> {
+                    assertEquals("true", js(scenario, """
+                        (()=>{
+                          const before=JSON.parse(localStorage['qa-before']);
+                          const old=JSON.parse(before.forge_v2);
+                          const keys=['foods','goals','weights','n10Recipes','mealTemplates','customExercises','n8ExerciseNotes','n9UserPhotos','n8Favorites','programs'];
+                          const current=state.workouts.find(w=>w.id===old.active.id);
+                          const saved=state.workouts.find(w=>w.id==='qa-done');
+                          const set=current?.sets.find(s=>s.cycleRowId===old.active.trainingCycle.rows[0].rowId);
+                          return keys.every(k=>JSON.stringify(state[k])===JSON.stringify(old[k])) &&
+                            state.active===null && state.workouts.length===2 &&
+                            JSON.stringify(saved)===JSON.stringify(old.workouts[0]) &&
+                            JSON.stringify(current?.trainingCycle)===JSON.stringify(old.active.trainingCycle) &&
+                            set?.seconds===23 && set.unit==='seconds' && set.weight===15 &&
+                            before.forge_screen_layout_v1===localStorage.forge_screen_layout_v1 &&
+                            JSON.parse(localStorage.forge_cycle_builder_v2).weekIndex===3;
+                        })()
+                    """.trimIndent()))
+                    js(scenario, "ForgeCycles.close();showPage('progress')")
+                    click(scenario, "#progress [data-fc=journal][data-workout=qa-current]")
+                    waitFor(scenario, "['20 с','23 с'].every(value=>document.querySelector('#fc-body').innerText.includes(value))")
+                }
+                else -> error("Unexpected test stage")
+            }
+        }
+    }
 }

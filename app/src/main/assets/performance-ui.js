@@ -92,8 +92,6 @@
     return card('<div class="fp-week-label"><span>'+esc(label(dates[0]))+' – '+esc(label(dates[6]))+
       '</span><b>'+ws.length+' / '+goal+'</b></div>'+meter(ws.length,goal)+'<div class="fp-week">'+days+'</div>');
   }
-  let onboardingSkipped=false;
-  try{onboardingSkipped=localStorage.getItem('forge_onboarding_10x')==='skip'}catch{}
   function homeTraining(active, cycle, nextName, nextDetails, action) {
     const overview = cycle?.overview;
     const week = overview?.current;
@@ -122,7 +120,7 @@
     const tot=foodTotals(today()),last=history()[0],weights=[...(state.weights||[])].filter(w=>day(w.date)<=today()).sort((a,b)=>a.date.localeCompare(b.date));
     const wi=(new Date().getDay()+6)%7,plans=state.plans||[];
     const cycle=window.ForgeCycles?.nextAction(), active=state.active;
-    const first=!active&&!state.workouts.length&&!state.foods.length&&!state.weights.length&&!state.programs.length&&!ForgeDiaryStorage.needsRecovery()&&!onboardingSkipped;
+    const first=ForgeProgramWizard.showIntro();
     const fitness=window.ForgeCycles?.activeCycle?.() || window.ForgeCycles?.activeStrength?.();
     const planned=[...plans.slice(wi),...plans.slice(0,wi)].find(training);
     const chosen=cycle?.session;
@@ -135,14 +133,14 @@
       pl().active?`<button type="button" class="fp-btn primary fp-full" data-fc="strength" data-index="${pl().cycle}">Открыть тренировку</button>`:
       planned?button('chooseDay','Начать тренировку',[plans.indexOf(planned)],'primary fp-full','workout'):
       button('start','Начать тренировку',[],'primary fp-full','workout');
-    const onboarding='<article class="fp-hero"><h2>С чего начнём?</h2><p>Можно сразу записать тренировку или восстановить свой дневник.</p><div class="fp-actions">'+
-      button('start','Начать тренировку',[],'primary','workout')+button('go','Готовые программы',['plan'],'','plan')+
-      '<button type="button" class="fp-btn" data-program-wizard="open">Создать программу</button>'+button('importDiary','Импортировать дневник',[],'','arrow')+
-      button('skipOnboarding','Пропустить',[],'quiet')+'</div></article>';
+    const onboarding=first?'<article class="fp-card forge-onboarding"><h2>С чего начнём?</h2>'+
+      '<button class="fp-btn primary fp-full" data-program-wizard="beginner">Только начинаю</button>'+
+      '<button class="fp-btn fp-full" data-program-wizard="experienced">Уже тренируюсь</button>'+
+      button('skipOnboarding','Пропустить',[],'quiet fp-full')+'</article>':'';
     const goal=Number(state.profile.weeklyGoal)||4;
     root('home',`${pageTitle('home',new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}),'Сегодня')}
+      ${onboarding}
       ${homeTraining(active,fitness,nextName,nextDetails,trainingAction)}
-      ${first?`<details class="forge-onboarding"><summary>Первый запуск</summary>${onboarding}</details>`:''}
       ${panels('home',{
         food:[homeNutrition(tot)],
         rhythm:[rhythm(dates,ws,goal)+`<p class="fp-caption">${ws.length} / ${goal} тренировок за неделю · ${fmt(volume)} кг за 7 дней</p>`,button('go','Программы',['plan'],'quiet','arrow')],
@@ -163,7 +161,7 @@
   let order, selected, drag, orderDirty=false, deletedProgram;
   function display(content){
     ForgeActions.display(content, {
-      ordering:!!order, dirty:()=>orderDirty,
+      ordering:!!order, dirty:()=>orderDirty, save:saveOrder,
       onClose(){order=null;drag=null;sorting=null;orderDirty=false;}
     });
   }
@@ -477,16 +475,19 @@
   function initNutrition(){
     if($('fp-nutrition-date'))return;
     $('nutrition').innerHTML=`<h1 class="n8-heading">Питание</h1>
+      <div class="fp-datebar">${button('dateShift','',[-1],'','back').replace('type="button"','type="button" aria-label="Предыдущий день"')}<label class="fp-sr" for="fp-nutrition-date">День питания</label><input id="fp-nutrition-date" type="date" required max="${today()}" aria-label="День питания">${button('dateShift','',[1],'','arrow').replace('type="button"','type="button" aria-label="Следующий день"')}</div>
+      <div class="fp-card food-summary"><span class="fp-sr" id="fp-nutrition-period"></span><div class="fp-calories"><span id="caloriesEaten">0</span> <small>/ <span id="calorieGoal">0</span> ккал</small></div><p id="fp-calorie-remaining" class="fp-caption"></p><div class="progressbar" style="margin-top:8px"><span id="calorieBar"></span></div><div class="fp-macros">${[['protein','Белки'],['fat','Жиры'],['carb','Углеводы']].map(([id,name])=>`<div><div class="fp-macro-label"><span>${name}</span><b id="${id}Val"></b></div><div class="macro"><span id="${id}Bar"></span></div></div>`).join('')}</div></div>
+      <div class="fp-actions food-pair"><button type="button" class="fp-btn" data-quick-food="repeat-breakfast">Повторить завтрак</button>${button('favorites','Избранное',[],'','book')}</div>
+      <div data-quick-food-undo hidden></div>
+      <div class="fp-section food-heading"><h2>Приёмы пищи</h2></div>
+      <button type="button" class="fp-btn primary fp-full" data-quick-food="open">${icon('plus')}Добавить еду</button>
+      <div class="fp-card" id="foodList"></div>
       ${shortcutNav('Разделы питания', [
         ['anchor','Дневник',['nutrition','fp-nutrition-date'],'plan'],['coach','КБЖУ',[],'progress'],
         ['go','Продукты',['foodcatalog'],'search'],['recipes','Рецепты',[],'book']
       ])}
-      <div class="fp-datebar">${button('dateShift','',[-1],'','back').replace('type="button"','type="button" aria-label="Предыдущий день"')}<label class="fp-sr" for="fp-nutrition-date">День питания</label><input id="fp-nutrition-date" type="date" required max="${today()}" aria-label="День питания">${button('dateShift','',[1],'','arrow').replace('type="button"','type="button" aria-label="Следующий день"')}</div>
-      <div class="fp-card"><div class="fp-summary-row"><span class="fp-label" id="fp-nutrition-period">Сегодня</span>${button('coach','Настроить цель',[],'quiet')}</div><div class="fp-calories"><span id="caloriesEaten">0</span> <small>ккал</small></div><div class="fp-caption">Текущая цель: <span id="calorieGoal">0</span> ккал</div><p id="fp-calorie-remaining" class="fp-caption"></p><div class="progressbar" style="margin-top:16px"><span id="calorieBar"></span></div><div class="fp-macros">${[['protein','Белки'],['fat','Жиры'],['carb','Углеводы']].map(([id,name])=>`<div><div class="fp-macro-label"><span>${name}</span><b id="${id}Val"></b></div><div class="macro"><span id="${id}Bar"></span></div></div>`).join('')}</div></div>
-      <div class="fp-actions"><button type="button" class="fp-btn primary" data-quick-food="open">Быстро добавить</button>${button('food','Добавить еду',[],'','plus')}${button('favorites','Избранное',[],'','book')}</div><div data-quick-food-undo hidden></div>
       <button id="nc-entry" class="nc-entry" data-fp-action="coach"><span class="fp-eyebrow">Nutrition Coach</span><br>Персональная цель — по шагам →</button>
       <div class="fp-actions">${button('go','Рационы',['meals'],'','plan')}</div>
-      ${section('Приёмы пищи')}<div class="fp-card" id="foodList"></div>
       <div class="fp-card" id="fp-water"><div class="fp-summary-row"><h2>Вода сегодня</h2><span class="fp-label" id="waterCupCount"></span></div><p class="fp-caption" id="waterVal"></p><div class="macro"><span id="waterBar"></span></div><div class="fp-actions" style="margin-top:16px"><button class="fp-btn" onclick="addWater(250)">+250 мл</button><button class="fp-btn" onclick="addWater(500)">+500 мл</button><button class="fp-btn quiet" onclick="addWater(-250)">−250 мл</button></div></div>`;
     $('fp-nutrition-date').onchange=e=>{if(validDate(e.target.value)&&e.target.value<=today()){prefs.date=e.target.value;persist();renderNutrition();}else e.target.value=prefs.date;};
   }
@@ -498,6 +499,10 @@
     $('fp-calorie-remaining').textContent=prefs.date===today()?t.cal<=state.goals.calories?`До цели ${fmt(state.goals.calories-t.cal)} ккал`:`Выше цели на ${fmt(t.cal-state.goals.calories)} ккал`:'Сравнение с текущей целью; историческая цель могла отличаться.';
     for(const [id,key] of [['protein','protein'],['fat','fat'],['carb','carbs']]){$(id+'Val').textContent=`${fmt(t[key],1)} / ${fmt(state.goals[key],1)} г`;$(id+'Bar').style.width=Math.min(100,t[key]/Math.max(1,state.goals[key])*100)+'%';}
     $('fp-water').hidden=prefs.date!==today();
+    $('nutrition').querySelector('[aria-label="Следующий день"]').disabled=prefs.date>=today();
+    for(const action of $('nutrition').querySelectorAll('[data-quick-food="open"],.food-pair')){
+      action.hidden=prefs.date!==today();
+    }
     const meals=['Завтрак','Обед','Ужин','Перекус'],classify=f=>meals.includes(f.meal)?f.meal:'Перекус';
     $('foodList').innerHTML=meals.map(meal=>{const rows=t.rows.filter(f=>classify(f)===meal);return `<section class="fp-meal"><div class="fp-section"><h2>${meal}</h2><span class="fp-label">${rows.length?fmt(sum(rows,'cal'))+' ккал':'Нет записей'}</span></div>${rows.map(f=>`<div class="fp-list-row"><div><b>${esc(f.name)}</b><p>${f.milliliters?fmt(f.milliliters,1)+' мл · ':f.grams?fmt(f.grams,1)+' г · ':''}Б ${fmt(f.protein,1)} · Ж ${fmt(f.fat,1)} · У ${fmt(f.carbs,1)}</p></div><strong class="fp-number">${fmt(f.cal)}</strong>${button('removeFood','',[f.id],'quiet','close').replace('type="button"','type="button" aria-label="Удалить '+esc(f.name)+'"')}</div>`).join('')}${prefs.date===today()?button('food','Добавить',[meal],'quiet','plus'):''}</section>`;}).join('');
   };
@@ -593,7 +598,7 @@
     move:(i,delta)=>moveTo(i,i+delta),
     saveOrder,
     reveal:id=>{prefs.hiddenPrograms=prefs.hiddenPrograms.filter(key=>key!==id);persist();renderPlan()},
-    skipOnboarding:()=>{onboardingSkipped=true;try{localStorage.setItem('forge_onboarding_10x','skip')}catch{}renderHome();},importDiary:()=>$('importFile').click(),
+    skipOnboarding:()=>{ForgeProgramWizard.finishIntro();renderHome();},importDiary:()=>$('importFile').click(),
     go:id=>showPage(id),start:()=>n8QuickStart(),logSet:()=>n8LogNext(),
     changeRest:seconds=>{n8PlusRest(seconds);updateWorkoutClock();},exerciseCard:name=>n8ShowExerciseCard(encodeURIComponent(name)),weight:()=>openModal('weight'),food:addFood,coach:()=>ForgeCoach.open(),recipes:()=>n10OpenRecipes(),favorites:()=>{pendingMeal=null;openModal('food');forgeSetFoodTab('favorites');},
     newProgram:()=>n8NewProgram(),editProgram:id=>{if(!sheet.open)n8OpenProgram(id)},editDay:i=>n8EditWeeklyDay(i),chooseDay:i=>n8ChooseDay(i),template:i=>n8UseTemplate(i),activate:id=>n8ActivateProgram(id),export:()=>exportData(),
@@ -628,6 +633,7 @@
       ['export','Экспорт',[],'arrow'],['go','Синхронизация',['account'],'block']
     ]));
     profile.querySelector('#goalWorkouts')?.closest('.card')?.setAttribute('id','fp-profile-settings');
+    $('fp-profile-settings')?.insertAdjacentHTML('beforeend','<button class="fp-btn fp-full" data-program-wizard="training">Пройти обучение</button>');
     profile.querySelector('#importFile')?.closest('.card')?.setAttribute('id','fp-profile-data');
     $('toast').setAttribute('role','status');$('toast').setAttribute('aria-live','polite');
   }
@@ -641,10 +647,13 @@
     if(activeWorkout){
       const ex=state.active.exercises[V.index()],s=ex?.sets.find(s=>!s.done)||ex?.sets.at(-1);
       const timed=ex?.unit==='seconds',unit=timed?'с':'повт.';
-      const label=s?`${fmt(s.weight,1)} кг × ${fmt(timed?s.seconds:s.reps)} ${unit}`:'';
+      const label=s?`${fmt(s.weight,3)} кг × ${fmt(timed?s.seconds:s.reps)} ${unit}`:'';
       const log=dock.querySelector('[data-fp-action="logSet"]');
-      log.innerHTML=`<span>Записать подход</span>${label?`<small>${esc(label)}</small>`:''}`;
-      log.setAttribute('aria-label','Записать подход'+(label?' · '+label:''));
+      const pending=ex?.sets.some(set=>!set.done);
+      log.textContent=pending?'Записать '+label:'Подходы записаны';
+      const current=$('workout').querySelector('[data-set-current]');
+      if(current && pending)current.textContent=label;
+      log.setAttribute('aria-label',log.textContent);
       log.disabled=!ex?.sets.some(set=>!set.done);
     }
   }
@@ -667,6 +676,20 @@
   window.ForgePerformance={icon,movementIcon,persist,updateSetView,showToday(){if(prefs.date!==today()){prefs.date=today();persist();renderNutrition();}},snapshot:()=>({...prefs}),render:()=>renderAll()};
   window.addEventListener('forge-screen-layout-restored',()=>{renderHome();renderPlan();});
   installChrome();renderAll();updateChrome();
+  // Measure full label widths even when Android scales only text.
+  function sizeTabs(){
+    const tabs=document.querySelector('.tabs');
+    const label=tabs.querySelector('[data-page=workout] span:last-child');
+    if(!label)return;
+    const probe=label.cloneNode(true);
+    probe.style.cssText='position:fixed;visibility:hidden;white-space:nowrap;width:max-content;max-width:none;inset:0 auto auto 0';
+    label.parentNode.append(probe);
+    const wide=probe.getBoundingClientRect().width>tabs.clientWidth/5 && innerWidth<=430;
+    probe.remove();
+    document.body.classList.toggle('diary-wide-tabs',wide);
+  }
+  new ResizeObserver(sizeTabs).observe(document.querySelector('.tabs'));
+  sizeTabs();
   addEventListener('pagehide',persist);
   function updateWorkoutClock(){
     const clock=document.querySelector('[data-fp-workout-clock]');

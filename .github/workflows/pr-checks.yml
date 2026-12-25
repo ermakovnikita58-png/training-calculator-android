@@ -57,6 +57,10 @@ jobs:
       - run: node scripts/release-data-browser.cjs
       - run: node scripts/account-deletion-browser.cjs
       - run: node scripts/release-performance.cjs
+      - run: node scripts/cycle-transfer-browser.cjs
+      - run: node scripts/onboarding-browser.cjs
+      - run: node scripts/audit-upgrade.cjs
+      - run: node scripts/december-browser.cjs
       - run: node scripts/ux-v2-geometry.cjs
       - run: node scripts/ux-v2-products-browser.cjs
       - run: npm audit --audit-level=high

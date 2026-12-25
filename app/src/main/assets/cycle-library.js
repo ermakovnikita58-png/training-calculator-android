@@ -134,6 +134,7 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
         !hidden && {label:'Редактировать',icon:'pen',run:()=>draft?editDraft(c):fromCycle(c)},
         {label:'Переименовать',icon:'plan',disabled:editing,run:()=>actions.edit({title:'Переименовать цикл',label:'Название цикла',value:nameOf(c),limit:100,
           onSave(name){ if(!update(c,item=>rename(item,name)))throw Error('Цикл изменился'); }})},
+        !draft && {label:'Экспорт цикла в JSON',icon:'arrow',run:()=>exportCycle(c)},
         {label:'Копировать',icon:'copy',run:()=>copy(c)},
         !hidden && {label:'Переместить',icon:'swap',disabled:(draft?drafts():cycles()).filter(t=>!archived(t)).length<2,run:()=>move(c)},
         {label:hidden?'Вернуть из архива':'Архивировать',icon:'archive',disabled:blocked||editing||!!c.editing,run:()=>update(c,item=>{
@@ -143,11 +144,12 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
       ]});
   });
 
-  // Preserve the original ID only for a removed local plan. An external copy,
-  // or a conflicting revision, must never claim another plan's completed sets.
+  // A standalone plan can keep its identity on a new installation. Conflicts
+  // with a draft, saved plan or an orphaned workout must get a fresh ID.
   function restore(entry) {
     const c=structuredClone(entry.cycle);
-    const independent=entry.external || locate(c.id,false) || locate(c.id,true);
+    const independent=locate(c.id,false) || locate(c.id,true) || entry.external &&
+      (!entry.single || state.workouts.some(w=>w.trainingCycle?.cycleId===c.id) || inProgress(c.id));
     if (!confirm('Добавить «'+c.name+'» в архив? Открой архив, чтобы вернуть план в список. Дневник и действующие циклы не изменятся.')) return;
     if (independent) {
       c.id=uid();
@@ -168,6 +170,59 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
       if(archive){archive.open=true; archive.scrollIntoView({block:'nearest'});}
       toast('Цикл добавлен в архив');
     }
+  }
+
+  function exportCycle(c) {
+    // Program snapshots come from this revision, never from newer live programs.
+    try {
+      const data=ForgeCycleStudio.transfer(c);
+      forgeExportJson(JSON.stringify(data,null,2),'forge-cycle-'+today()+'.json');
+    } catch {toast('Не удалось подготовить копию цикла. Проверь данные плана.');}
+  }
+  function comparison(preview,current,incoming) {
+    const diff=document.createElement('details');
+    const title=document.createElement('summary');
+    title.textContent='Было → Сейчас → Восстановить';
+    diff.append(title);
+    let count=0;
+    const captions={weeks:'Недели',common:'Общая нагрузка',percent:'Процент',name:'Название',manualWeights:'Ручной вес',
+      loads:'Упражнения',sets:'Подходы',reps:'Повторы',seconds:'Секунды',weight:'Вес',bases:'Замеры',date:'Дата',
+      overrides:'Изменения',plan:'План',rules:'Исключения',schedule:'Расписание',start:'Начало',end:'Конец'};
+    function compare(path,before,now) {
+      if(Object.is(before,now))return;
+      if(before && now && typeof before==='object' && typeof now==='object'){
+        for(const key of new Set([...Object.keys(before),...Object.keys(now)])){
+          const label=path==='Недели'?'Неделя '+(Number(key)+1):Object.hasOwn(captions,key)?captions[key]:key;
+          compare(path?path+' · '+label:label,before[key],now[key]);
+        }
+        return;
+      }
+      count++;
+      const line=document.createElement('p');
+      line.textContent=path+' · '+(JSON.stringify(before)??'—')+' → '+(JSON.stringify(now)??'—');
+      diff.append(line);
+    }
+    compare('',incoming,current);
+    const replace=document.createElement('button');
+    replace.type='button';replace.className='fp-btn';
+    const conflict=drafts().some(d=>d.id===current.id);
+    replace.disabled=!count || conflict || current.version!==incoming.version;
+    replace.textContent=!count?'Данные совпадают':conflict?'Сначала сохрани или удали черновик изменений':
+      replace.disabled?'Версии различаются · доступна копия':'Заменить будущий план · отличий '+count;
+    const token=JSON.stringify(current);
+    replace.onclick=()=>{
+      if(replace.disabled || token!==JSON.stringify(locate(current.id,false)) || locate(current.id,true))
+        return toast('План изменился. Открой сравнение заново.');
+      try {
+        const next=ForgeCycleStudio.restoreFuture(current,incoming,state.workouts,state.active,today());
+        const list=cycles().map(item=>item.id===current.id?next:item);
+        model.validateArchive({...state,trainingCycles:list});
+        if(!confirm('Заменить будущий план «'+current.name+'»? Прежняя версия останется в локальных копиях. История и начатые занятия сохранятся.'))return;
+        if(save(list,false)){actions.dismiss();toast('Будущий план восстановлен');}
+      }catch(err){toast('Замена невозможна. '+err.message);}
+    };
+    diff.append(replace);
+    preview.after(diff);
   }
 
   function versions() {
@@ -232,18 +287,26 @@ window.installCycleLibrary = function ({cycles, drafts, writeDrafts, commit, fro
           describeWeek();
         };
         list.append(row,preview);
+        if(entry.external)preview.open=true;
+        const current=locate(c.id,false);
+        if(current)comparison(preview,current,c);
       }
     }
+    let request=0;
     file.onchange=async()=>{
       const f=file.files[0]; file.value=''; if (!f) return;
+      const id=++request;
+      list.replaceChildren();
+      msg.textContent='Проверяем файл…';
       try {
         if(f.size>20*1024*1024)throw Error('Размер файла превышает 20 МБ');
-        const data=JSON.parse(await f.text());
-        const incoming=data?.trainingCycles;
-        if(!Array.isArray(incoming)||!incoming.length)throw Error('В этом файле нет тренировочных циклов');
-        model.validateArchive({trainingCycles:incoming,workouts:[]});
-        draw(incoming.map(cycle=>({cycle,reason:'Из JSON · отдельная копия',external:true})));
-      } catch(err) { msg.textContent='Не удалось открыть копию. '+err.message; }
+        const text=await f.text();
+        if(id===request)draw(ForgeCycleStudio.readTransfer(JSON.parse(text)));
+      } catch(err) {
+        if(id!==request)return;
+        list.replaceChildren();
+        msg.textContent='Не удалось открыть копию. '+(err instanceof SyntaxError?'Проверь формат JSON.':err.message);
+      }
     };
     draw(source); if(error)msg.textContent=error;
     actions.display(root);

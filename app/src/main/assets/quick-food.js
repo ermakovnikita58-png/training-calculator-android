@@ -152,6 +152,13 @@
     if (!target || target.closest('[inert]')) return;
     const action = target.dataset.quickFood;
     if (event.detail > 1 && action !== 'portion') return;
+    if (action === 'repeat-breakfast') {
+      if (ForgePerformance.snapshot().date !== today()) return;
+      const rows = M.previousMeal(state.foods, 'Завтрак', today(), true);
+      if (!rows.length) return toast('За вчера нет записей завтрака');
+      if (copy(rows, 'Завтрак')) afterAdd('Завтрак добавлен · ' + rows.length, false);
+      return;
+    }
     if (action === 'open') {
       window.ForgePerformance?.showToday();
       return window.forgeOpenQuickFood(target.dataset.meal);

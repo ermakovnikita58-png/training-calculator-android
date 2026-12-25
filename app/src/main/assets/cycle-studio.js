@@ -261,6 +261,67 @@
     next.locks=locks;
     next.cutoff=now;
   }
-  return Object.freeze({order,blank,library,selected,read,strength,resizeLegacy,addLegacyProgram,legacyPlan,legacyCopy,pinLegacy,
+  // A transfer is self-contained. Never look up a local program by its name
+  // or replace the user's live program with an older snapshot from the file.
+  function transfer(c) {
+    M.validateArchive({trainingCycles:[c],workouts:[]});
+    return {format:'forge-cycle/1',programs:sources(c),trainingCycles:[c]};
+  }
+  function readTransfer(data) {
+    const incoming=data?.trainingCycles;
+    if(!Array.isArray(incoming)||!incoming.length)throw Error('В этом файле нет тренировочных циклов');
+    M.validateArchive({trainingCycles:incoming,workouts:[]});
+    const single=data.format==='forge-cycle/1';
+    if(typeof data.format==='string' && data.format.startsWith('forge-cycle/') && !single)
+      throw Error('Эта версия файла цикла не поддерживается.');
+    // Key order in objects is immaterial, but days and exercises are ordered.
+    const canonical=value=>JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])) : v);
+    if(single && (incoming.length!==1 || canonical(data.programs)!==canonical(sources(incoming[0]))))
+      throw Error('Снимок программ не совпадает с планом');
+    for (const c of incoming) {
+      if (c.cfg || sources(c).some(p=>!p.days.length)) throw Error('Проверь связь программ и дней цикла.');
+      // Check the editor path before making the plan available to the user.
+      read(c,c.id,1,c.week);
+    }
+    return incoming.map(cycle=>({cycle,reason:'Из JSON · добавить в архив',external:true,single}));
+  }
+  function restoreFuture(current,incoming,workouts,active,now) {
+    if (current.version!==incoming.version || current.id!==incoming.id) throw Error('Для этого плана доступна архивная копия.');
+    const next=clone(incoming);
+    next.status=current.status;
+    if(current.archived)next.archived=true;else delete next.archived;
+    // Only the local diary may supply past and in-progress session snapshots.
+    if(next.version===2){
+      next.locks={};
+      const planned=next.schedule;
+      const oldKeys=new Map(next.days.map(d=>[d.id,d.key]));
+      M.freezePast(current,next,workouts,active,now);
+      // freezePast reassigns day IDs and carries the old local schedule.
+      // Restore future reschedules from the file by stable day key.
+      const byKey=new Map(next.days.map(d=>[d.key,d.id]));
+      for (const [key,entry] of Object.entries(planned)) {
+        const [week,day]=key.split(':');
+        const remapped=week+':'+byKey.get(oldKeys.get(day));
+        if(!next.locks[remapped] && (!entry.date || entry.date>=now))next.schedule[remapped]=entry;
+      }
+    } else {
+      delete next.cutoff;delete next.locks;
+      pinLegacy(current,next,workouts,active,now);
+    }
+    if(!M.validCycle(next))throw Error('Не удалось проверить изменения.');
+    const after=new Map(M.sessions(next,workouts,active).map(item=>[item.key,item]));
+    for(const item of M.sessions(current,workouts,active)) {
+      if(item.date>=now && !item.snapshot)continue;
+      const preserved=after.get(item.key);
+      const expected=clone(item.snapshot||M.snapshot(current,item));
+      if(item.state==='skipped')expected.skipped=true;
+      if(!preserved || preserved.date!==item.date || preserved.state!==item.state ||
+        JSON.stringify(preserved.snapshot)!==JSON.stringify(expected))
+        throw Error('Изменения затрагивают прошедшее или начатое занятие.');
+    }
+    return next;
+  }
+  return Object.freeze({order,blank,sources,transfer,readTransfer,restoreFuture,library,selected,read,strength,resizeLegacy,addLegacyProgram,legacyPlan,legacyCopy,pinLegacy,
     reconcileWeeks,flag,resetRow,copyLoad});
 });
